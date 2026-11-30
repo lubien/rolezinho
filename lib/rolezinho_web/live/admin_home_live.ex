@@ -64,6 +64,8 @@ defmodule RolezinhoWeb.AdminHomeLive do
       flash={@flash}
       current_admin?={@current_admin?}
       page_title={@page_title}
+      current_user={@current_user}
+      current_path={@current_path}
     >
       <div class="mx-auto max-w-[420px]">
         <header class="flex items-center justify-between gap-3">

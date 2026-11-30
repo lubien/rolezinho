@@ -91,6 +91,51 @@ defmodule RolezinhoWeb.AuthControllerTest do
       conn = call_callback(conn, fake_auth(), %{"return_to" => "//evil"})
       assert redirected_to(conn) == "/"
     end
+
+    test "rejects a backslash `return_to` browsers read as protocol-relative", %{conn: conn} do
+      conn = call_callback(conn, fake_auth(), %{"return_to" => "/\\evil.example"})
+      assert redirected_to(conn) == "/"
+    end
+  end
+
+  describe "return_to across the GitHub round trip" do
+    test "GET /auth/github keeps a safe return_to in the session", %{conn: conn} do
+      conn = get(conn, ~p"/auth/github?#{[return_to: "/r/volei"]}")
+
+      assert redirected_to(conn) =~ "https://github.com/login/oauth/authorize"
+      assert Plug.Conn.get_session(conn, :oauth_return_to) == "/r/volei"
+    end
+
+    test "GET /auth/github collapses an unsafe return_to before storing it", %{conn: conn} do
+      conn = get(conn, ~p"/auth/github?#{[return_to: "https://evil.example"]}")
+
+      assert Plug.Conn.get_session(conn, :oauth_return_to) == "/"
+    end
+
+    test "the callback returns to the stored path and clears it", %{conn: conn} do
+      conn =
+        conn
+        |> Plug.Test.init_test_session(%{oauth_return_to: "/r/volei"})
+        |> Phoenix.Controller.fetch_flash([])
+        |> Plug.Conn.assign(:ueberauth_auth, fake_auth())
+        |> RolezinhoWeb.AuthController.callback(%{"provider" => "github"})
+
+      assert redirected_to(conn) == "/r/volei"
+      assert is_nil(Plug.Conn.get_session(conn, :oauth_return_to))
+    end
+
+    test "a failed callback sends the visitor back to sign in, keeping the path",
+         %{conn: conn} do
+      conn =
+        conn
+        |> Plug.Test.init_test_session(%{oauth_return_to: "/r/volei"})
+        |> Phoenix.Controller.fetch_flash([])
+        |> Plug.Conn.assign(:ueberauth_failure, %Ueberauth.Failure{provider: :github})
+        |> RolezinhoWeb.AuthController.callback(%{"provider" => "github"})
+
+      assert redirected_to(conn) == "/entrar?return_to=%2Fr%2Fvolei"
+      assert is_nil(Plug.Conn.get_session(conn, :oauth_return_to))
+    end
   end
 
   describe "failed callback" do

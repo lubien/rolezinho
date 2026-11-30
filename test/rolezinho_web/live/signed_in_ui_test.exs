@@ -36,8 +36,9 @@ defmodule RolezinhoWeb.SignedInUITest do
       refute html =~ "Sair"
       refute html =~ ~s(href="/auth/logout")
 
-      # The /me link is present and renders the generic icon.
-      assert has_element?(view, ~s(a[href="/me"] span.tabler-user-circle))
+      # Preferences stay reachable, and signing in is offered next to them.
+      assert has_element?(view, "#account-me-link")
+      assert has_element?(view, "#account-sign-in-link")
     end
 
     test "signed-in visitors: the /me link becomes their avatar (no logout button)",

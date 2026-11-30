@@ -53,3 +53,9 @@ config :phoenix_live_view,
 # Sort query params output of verified routes for robust url comparisons
 config :phoenix,
   sort_verified_routes_query_params: true
+
+# Dummy GitHub OAuth credentials so tests can drive `GET /auth/github` through
+# the real Ueberauth request plug (it only builds the authorize URL; no network).
+config :ueberauth, Ueberauth.Strategy.Github.OAuth,
+  client_id: "test-github-client-id",
+  client_secret: "test-github-client-secret"

@@ -52,6 +52,7 @@ defmodule RolezinhoWeb.ResetPasswordLive do
       current_admin?={@current_admin?}
       current_user={@current_user}
       page_title={@page_title}
+      account_bar?={false}
     >
       <div class="mx-auto max-w-[420px] px-2 py-6">
         <div class="mx-auto grid size-16 place-items-center rounded-[22px] bg-ink">

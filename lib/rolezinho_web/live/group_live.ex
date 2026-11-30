@@ -222,7 +222,21 @@ defmodule RolezinhoWeb.GroupLive do
       current_admin?={@current_admin?}
       current_user={@current_user}
       page_title={@page_title}
+      current_path={@current_path}
     >
+      <%!-- Only once the gate is cleared: the locked panel renders no group
+           chrome (SECURITY.md section 3). --%>
+      <:crumb :if={@accessible?}>
+        <.link
+          id="crumb-back"
+          navigate={~p"/"}
+          class="shrink-0 whitespace-nowrap py-3 hover:text-ink"
+        >← Home</.link>
+        <%!-- The slug repeats the URL; on a phone the back link needs the room. --%>
+        <span class="hidden shrink-0 sm:inline">·</span>
+        <span class="hidden min-w-0 truncate sm:inline">/g/{@group.slug}</span>
+      </:crumb>
+
       <%= if not @accessible? do %>
         <.locked_panel slug={@group.slug} />
       <% else %>
@@ -321,10 +335,11 @@ defmodule RolezinhoWeb.GroupLive do
     ~H"""
     <article class="space-y-6">
       <header class="space-y-3">
-        <div class="flex items-center gap-2 text-xs text-base-content/50">
-          <.link navigate={~p"/"} class="hover:text-base-content">← Home</.link>
-          <span>·</span>
-          <span>/g/{@group.slug}</span>
+        <div
+          :if={@group.visibility == :hidden || @group.password}
+          id="group-status-badges"
+          class="flex flex-wrap items-center gap-2"
+        >
           <span
             :if={@group.visibility == :hidden}
             class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-warning/15 text-warning"

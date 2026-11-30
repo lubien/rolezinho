@@ -62,6 +62,7 @@ defmodule RolezinhoWeb.GroupNewLive do
       current_admin?={@current_admin?}
       current_user={@current_user}
       page_title={@page_title}
+      current_path={@current_path}
     >
       <:action>
         <button

@@ -54,7 +54,7 @@ defmodule RolezinhoWeb.LayoutTest do
   end
 
   describe "reaching settings" do
-    test "sits next to the title on the home screen", %{conn: conn} do
+    test "sits in the account bar on the home screen", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/")
 
       assert has_element?(view, ~s{a[href="/me"][aria-label="Suas preferências"]})

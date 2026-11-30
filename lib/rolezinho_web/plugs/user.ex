@@ -78,6 +78,22 @@ defmodule RolezinhoWeb.Plugs.User do
     |> configure_session(renew: true)
   end
 
+  @doc """
+  The open-redirect gate for every post-login redirect.
+
+  Returns `path` when it is a same-origin local path, `"/"` otherwise.
+  Protocol-relative (`//evil`) and backslash (`/\\evil`, which browsers
+  normalize to `//evil`) forms are rejected: without this, a crafted
+  `?return_to=` could send someone to a phishing page right after a genuine
+  login.
+  """
+  @spec safe_return_to(term()) :: String.t()
+  def safe_return_to("/" <> rest = path) do
+    if String.starts_with?(rest, ["/", "\\"]), do: "/", else: path
+  end
+
+  def safe_return_to(_), do: "/"
+
   @doc "Reads the session-held user id from either a `conn` or a raw session map."
   @spec current_user_id(Plug.Conn.t() | map()) :: integer() | nil
   def current_user_id(%Plug.Conn{} = conn), do: get_session(conn, @session_key)
@@ -131,6 +147,24 @@ defmodule RolezinhoWeb.Plugs.User do
         socket
       end
 
-    {:cont, socket}
+    {:cont, track_current_path(socket)}
+  end
+
+  # `:current_path` (path plus query) feeds the layout's account chip, so
+  # "Entrar" brings the visitor back to the page they were on. A
+  # `handle_params` hook keeps it right across `push_patch` as well.
+  defp track_current_path(socket) do
+    socket
+    |> Phoenix.Component.assign(:current_path, nil)
+    |> Phoenix.LiveView.attach_hook(:current_path, :handle_params, fn _params, uri, socket ->
+      {:cont, Phoenix.Component.assign(socket, :current_path, path_with_query(uri))}
+    end)
+  end
+
+  defp path_with_query(uri) do
+    case URI.parse(uri) do
+      %URI{path: path, query: nil} -> path || "/"
+      %URI{path: path, query: query} -> (path || "/") <> "?" <> query
+    end
   end
 end

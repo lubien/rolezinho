@@ -130,6 +130,8 @@ defmodule RolezinhoWeb.PaymentLive do
       flash={@flash}
       current_admin?={@current_admin?}
       page_title={@page_title}
+      current_user={@current_user}
+      current_path={@current_path}
     >
       <:action>
         <div class="space-y-2">
