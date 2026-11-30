@@ -19,9 +19,15 @@ defmodule RolezinhoWeb.AuthController do
 
     * `delete/2` — logout. Wipes the user id from the session and returns
       to the home page.
+
+  GitHub only sends `code` and `state` back to the callback, so a
+  `?return_to=` on `/auth/github` would be lost on the way. The
+  `stash_return_to` plug runs before `Ueberauth` on the request and keeps the
+  validated path in the session; the callback pops it from there.
   """
   use RolezinhoWeb, :controller
 
+  plug :stash_return_to when action == :request
   plug Ueberauth
 
   alias Rolezinho.Accounts
@@ -40,13 +46,16 @@ defmodule RolezinhoWeb.AuthController do
 
   # ---------- callback ----------
 
-  def callback(%{assigns: %{ueberauth_failure: _fails}} = conn, _params) do
+  def callback(%{assigns: %{ueberauth_failure: _fails}} = conn, params) do
+    {conn, return_to} = pop_return_to(conn, params)
+
     conn
     |> put_flash(:error, "Login com GitHub cancelado ou falhou. Tenta de novo.")
-    |> redirect(to: ~p"/entrar")
+    |> redirect(to: sign_in_path(return_to))
   end
 
   def callback(%{assigns: %{ueberauth_auth: auth}} = conn, params) do
+    {conn, return_to} = pop_return_to(conn, params)
     attrs = auth_to_attrs(auth)
 
     case Accounts.find_or_create_by_github(attrs) do
@@ -54,12 +63,12 @@ defmodule RolezinhoWeb.AuthController do
         conn
         |> UserPlug.put_current_user(user.id)
         |> put_flash(:info, "Beleza, entrou como @#{user.github_login}.")
-        |> redirect(to: safe_return_to(params["return_to"]))
+        |> redirect(to: return_to)
 
       {:error, _changeset} ->
         conn
         |> put_flash(:error, "Não deu pra salvar seu perfil. Tenta de novo.")
-        |> redirect(to: ~p"/entrar")
+        |> redirect(to: sign_in_path(return_to))
     end
   end
 
@@ -90,20 +99,25 @@ defmodule RolezinhoWeb.AuthController do
     }
   end
 
-  # An open-redirect gate. A `return_to` that isn't a same-origin path is
-  # ignored: without this, an attacker could craft a `?return_to=https://evil`
-  # to phish the user right after a genuine login. Only local paths starting
-  # with `/` and not `//` (protocol-relative) are honored.
-  defp safe_return_to(nil), do: ~p"/"
-  defp safe_return_to(""), do: ~p"/"
+  defp stash_return_to(conn, _opts) do
+    case conn.params do
+      %{"return_to" => return_to} when is_binary(return_to) and return_to != "" ->
+        put_session(conn, return_to_session_key(), UserPlug.safe_return_to(return_to))
 
-  defp safe_return_to(path) when is_binary(path) do
-    if String.starts_with?(path, "/") and not String.starts_with?(path, "//") do
-      path
-    else
-      ~p"/"
+      _ ->
+        delete_session(conn, return_to_session_key())
     end
   end
 
-  defp safe_return_to(_), do: ~p"/"
+  # The session copy wins; the query param is a fallback for a callback that
+  # did carry it (and is validated all the same).
+  defp pop_return_to(conn, params) do
+    return_to = get_session(conn, return_to_session_key()) || params["return_to"]
+    {delete_session(conn, return_to_session_key()), UserPlug.safe_return_to(return_to)}
+  end
+
+  defp sign_in_path("/"), do: ~p"/entrar"
+  defp sign_in_path(return_to), do: ~p"/entrar?#{[return_to: return_to]}"
+
+  defp return_to_session_key, do: :oauth_return_to
 end

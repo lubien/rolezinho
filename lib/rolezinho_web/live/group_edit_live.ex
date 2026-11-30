@@ -172,6 +172,7 @@ defmodule RolezinhoWeb.GroupEditLive do
       current_admin?={@current_admin?}
       current_user={@current_user}
       page_title={@page_title}
+      current_path={@current_path}
     >
       <header class="mb-5 flex items-center gap-2">
         <.link

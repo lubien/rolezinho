@@ -15,6 +15,15 @@ be useful without rereading the session.
 
 ## Discoveries
 
+- 2026-11-30: **Query params on `/auth/github` do not survive the OAuth round
+  trip.** GitHub calls back with only `code` and `state`; Ueberauth forwards
+  extra params only when `callback_params` is configured, and it isn't here. So
+  `return_to` lives in the session: `AuthController.stash_return_to/2` runs
+  before `plug Ueberauth` on `:request`, and the callback pops it. Controller
+  tests that pass `return_to` straight to `callback/2` cannot catch a
+  regression; drive `GET /auth/github` (test config has dummy GitHub
+  credentials for that).
+
 - 2026-07-26: **`storybook/ui/` does not duplicate `components/ui/`.** A `.story.exs`
   holds no component markup: it points at the function (`def function, do: &Mod.fun/1`)
   and lists which prop combinations to display. The variants themselves live in the

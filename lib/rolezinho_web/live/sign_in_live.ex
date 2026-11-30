@@ -15,12 +15,14 @@ defmodule RolezinhoWeb.SignInLive do
   """
   use RolezinhoWeb, :live_view
 
+  alias RolezinhoWeb.Plugs.User
+
   @impl true
   def mount(params, _session, socket) do
     return_to = params |> Map.get("return_to", "") |> to_string()
 
     if socket.assigns.current_user do
-      {:ok, push_navigate(socket, to: return_to_or_home(return_to))}
+      {:ok, push_navigate(socket, to: User.safe_return_to(return_to))}
     else
       {:ok,
        socket
@@ -51,12 +53,6 @@ defmodule RolezinhoWeb.SignInLive do
   defp tab_from(%{"tab" => "registrar"}), do: "registrar"
   defp tab_from(_), do: "entrar"
 
-  defp return_to_or_home(""), do: "/"
-
-  defp return_to_or_home(path) do
-    if String.starts_with?(path, "/") and not String.starts_with?(path, "//"), do: path, else: "/"
-  end
-
   @impl true
   def render(assigns) do
     ~H"""
@@ -65,6 +61,7 @@ defmodule RolezinhoWeb.SignInLive do
       current_admin?={@current_admin?}
       current_user={@current_user}
       page_title={@page_title}
+      account_bar?={false}
     >
       <div class="mx-auto max-w-[420px] px-2 py-6">
         <div class="mx-auto grid size-16 place-items-center rounded-[22px] bg-ink">

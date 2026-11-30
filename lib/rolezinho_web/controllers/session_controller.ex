@@ -34,7 +34,7 @@ defmodule RolezinhoWeb.SessionController do
         conn
         |> UserPlug.put_current_user(user.id)
         |> put_flash(:info, "Beleza, entrou como #{User.display_name(user)}.")
-        |> redirect(to: safe_return_to(return_to))
+        |> redirect(to: UserPlug.safe_return_to(return_to))
 
       {:error, :invalid_credentials} ->
         # Re-render `/entrar` with a generic error. Never disclose
@@ -62,7 +62,7 @@ defmodule RolezinhoWeb.SessionController do
         conn
         |> UserPlug.put_current_user(user.id)
         |> put_flash(:info, "Conta criada! Bem-vindo, #{User.display_name(user)}.")
-        |> redirect(to: safe_return_to(return_to))
+        |> redirect(to: UserPlug.safe_return_to(return_to))
 
       {:error, changeset} ->
         # Pipe the top error into a flash and bounce back to the
@@ -96,21 +96,6 @@ defmodule RolezinhoWeb.SessionController do
   end
 
   defp trim_or_nil(_), do: nil
-
-  # Open-redirect gate — same rule the OAuth callback uses. Local
-  # paths only; protocol-relative "//evil.example" rejected.
-  defp safe_return_to(nil), do: ~p"/"
-  defp safe_return_to(""), do: ~p"/"
-
-  defp safe_return_to(path) when is_binary(path) do
-    if String.starts_with?(path, "/") and not String.starts_with?(path, "//") do
-      path
-    else
-      ~p"/"
-    end
-  end
-
-  defp safe_return_to(_), do: ~p"/"
 
   # Builds the `/entrar` URL preserving return_to + a `tab=` marker so
   # the LiveView opens on the same tab the user was on when the form

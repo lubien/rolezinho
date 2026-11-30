@@ -242,6 +242,7 @@ defmodule RolezinhoWeb.HomeLive do
       current_admin?={@current_admin?}
       current_user={@current_user}
       page_title={@page_title}
+      current_path={@current_path}
     >
       <div id="home" phx-hook=".RecentEvents">
         <header class="flex items-end justify-between gap-4">
@@ -249,10 +250,6 @@ defmodule RolezinhoWeb.HomeLive do
             <h1 class="text-2xl font-extrabold tracking-tight">Rolezinhos</h1>
             <p class="mt-0.5 text-[13px] text-muted">Os rolês abertos por aqui</p>
           </div>
-          <!-- Destinations next to the title. The /me link becomes the
-               signed-in user's GitHub avatar when logged in — same target,
-               friendlier signal. Logout lives on the /me page itself now,
-               not on the navbar. -->
           <div class="flex shrink-0 items-center gap-1.5">
             <button
               :if={@shareable_events != []}
@@ -264,7 +261,6 @@ defmodule RolezinhoWeb.HomeLive do
             >
               <.icon name="tabler-share" class="size-[18px]" />
             </button>
-            <.me_link current_user={@current_user} />
             <.link
               navigate={~p"/g/criar"}
               class="grid size-11 place-items-center rounded-full bg-ink/[0.06] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -631,47 +627,5 @@ defmodule RolezinhoWeb.HomeLive do
     list
     |> Enum.map(&String.trim(&1.name))
     |> Enum.reject(&(&1 == ""))
-  end
-
-  # The /me destination in the navbar. When signed in, the user's GitHub
-  # avatar stands in for the generic user-circle icon — same target, same
-  # size (48-px hit area), just a more personal signal that they're logged
-  # in. Logout lives on the /me screen itself, not here: a destructive
-  # action that clears the session should not be one tap away from the
-  # home page.
-  attr :current_user, :any, default: nil
-
-  # No background tint under the avatar — the image already fills the chip.
-  # Falls back to the pale ink chip when signed out or when GitHub did not
-  # provide an avatar URL (private profiles).
-  defp me_link(assigns) do
-    ~H"""
-    <.link
-      navigate={~p"/me"}
-      class={[
-        "grid size-11 place-items-center rounded-full text-ink",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-        if(@current_user && @current_user.avatar_url, do: "", else: "bg-ink/[0.06]")
-      ]}
-      aria-label={me_link_label(@current_user)}
-    >
-      <%= if @current_user && @current_user.avatar_url do %>
-        <img
-          src={@current_user.avatar_url}
-          alt={"Avatar de #{Rolezinho.Accounts.User.display_name(@current_user)}"}
-          class="size-9 rounded-full ring-1 ring-ink/10"
-          referrerpolicy="no-referrer"
-        />
-      <% else %>
-        <.icon name="tabler-user-circle" class="size-5" />
-      <% end %>
-    </.link>
-    """
-  end
-
-  defp me_link_label(nil), do: "Suas preferências"
-
-  defp me_link_label(user) do
-    "Suas preferências (conectado como #{Rolezinho.Accounts.User.display_name(user)})"
   end
 end

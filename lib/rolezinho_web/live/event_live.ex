@@ -1283,6 +1283,8 @@ defmodule RolezinhoWeb.EventLive do
       current_admin?={@current_admin?}
       current_user={@current_user}
       page_title={@page_title}
+      current_path={@current_path}
+      top_bar_class="mx-auto max-w-[36rem]"
     >
       <:action :if={@can_add_guests?}>
         <button
@@ -1305,21 +1307,31 @@ defmodule RolezinhoWeb.EventLive do
         </button>
       </:action>
 
+      <:crumb>
+        <.link
+          :if={@group_crumb}
+          id="crumb-back"
+          navigate={~p"/g/#{@group_crumb.slug}"}
+          class="min-w-0 truncate py-3 hover:text-ink"
+        >← {@group_crumb.name}</.link>
+        <.link
+          :if={is_nil(@group_crumb)}
+          id="crumb-back"
+          navigate={~p"/"}
+          class="shrink-0 whitespace-nowrap py-3 hover:text-ink"
+        >← Rolezinhos</.link>
+        <%!-- The slug repeats the URL; on a phone the back link needs the room. --%>
+        <span class="hidden shrink-0 sm:inline">·</span>
+        <span class="hidden min-w-0 truncate sm:inline">/r/{@event.slug}</span>
+      </:crumb>
+
       <article class="mx-auto max-w-[36rem] space-y-8">
         <header class="space-y-3">
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted">
-            <.link
-              :if={@group_crumb}
-              navigate={~p"/g/#{@group_crumb.slug}"}
-              class="shrink-0 whitespace-nowrap hover:text-ink"
-            >← {@group_crumb.name}</.link>
-            <.link
-              :if={is_nil(@group_crumb)}
-              navigate={~p"/"}
-              class="shrink-0 whitespace-nowrap hover:text-ink"
-            >← Rolezinhos</.link>
-            <span class="shrink-0">·</span>
-            <span class="min-w-0 truncate">/r/{@event.slug}</span>
+          <div
+            :if={@event.hidden or @event.status in [:done, :maybe] or @signups_locked?}
+            id="event-status-badges"
+            class="flex flex-wrap items-center gap-x-2 gap-y-1.5"
+          >
             <.crumb_badge :if={@event.hidden} tone="warning">Oculto</.crumb_badge>
             <.crumb_badge :if={@event.status == :done} tone="neutral">Concluído</.crumb_badge>
             <.crumb_badge
