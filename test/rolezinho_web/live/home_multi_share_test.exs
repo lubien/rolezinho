@@ -82,9 +82,9 @@ defmodule RolezinhoWeb.HomeMultiShareTest do
 
     text = share_text(view)
     assert text =~ "Rolezinhos ativos"
-    assert text =~ "* Vôlei: 00/03. "
+    assert text =~ "* Vôlei (0 de 3 vagas): "
     assert text =~ "/r/ms-volei"
-    assert text =~ "* Churras: 00/03. "
+    assert text =~ "* Churras (0 de 3 vagas): "
   end
 
   test "unchecking an event drops it from the message", %{conn: conn} do
@@ -140,12 +140,12 @@ defmodule RolezinhoWeb.HomeMultiShareTest do
     refute has_element?(view, "#multi-share-password-toggle")
   end
 
-  defp image_rows(view) do
+  defp image_days(view) do
     view
     |> element("#multi-share-image")
     |> render()
     |> LazyHTML.from_fragment()
-    |> LazyHTML.attribute("data-rows")
+    |> LazyHTML.attribute("data-days")
     |> List.first()
     |> Jason.decode!()
   end
@@ -168,7 +168,8 @@ defmodule RolezinhoWeb.HomeMultiShareTest do
       assert has_element?(view, "#multi-share-image-download-btn")
       refute has_element?(view, "#multi-share-copy-btn")
 
-      assert [%{"title" => "Vôlei", "count" => 0, "total" => 3}] = image_rows(view)
+      assert [%{"date" => nil, "rows" => [%{"title" => "Vôlei", "count" => 0, "total" => 3}]}] =
+               image_days(view)
     end
 
     test "follows the selection", %{conn: conn} do
@@ -180,7 +181,7 @@ defmodule RolezinhoWeb.HomeMultiShareTest do
       view |> element("#multi-share-image-toggle") |> render_click()
       view |> element("#multi-share-event-#{volei.id}") |> render_click()
 
-      assert [%{"title" => "Churras"}] = image_rows(view)
+      assert [%{"rows" => [%{"title" => "Churras"}]}] = image_days(view)
     end
 
     test "never carries a password, even with the password toggle on", %{conn: conn} do

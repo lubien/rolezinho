@@ -1,7 +1,7 @@
 // Draws the "Rolezinhos" share image onto a <canvas> and shares or downloads it.
 //
 // The element carrying the hook holds the data in attributes:
-//   data-rows — JSON list of rows from `Rolezinho.MultiShare.to_image_rows/1`
+//   data-days — JSON list of days from `Rolezinho.MultiShare.to_image_days/1`
 //   data-host — the app's host, printed under the title and in the footer
 //
 // It renders a <canvas> child (preview) and listens for clicks on buttons with
@@ -29,9 +29,11 @@ const PALETTE = {
 }
 
 const WIDTH = 1080
-const HEIGHT = 1350
+// 4:5 (feed post) when the list fits; 9:16 (story) when it doesn't.
+const HEIGHTS = [1350, 1920]
 const PAD = 80
-const MAX_ROWS = 7
+const LIST_TOP = PAD + 320
+const FOOTER_H = 120
 const HEART = "M12 21s-7.5-4.6-10-9.3C.3 8.4 2 4 6.2 4c2.4 0 3.9 1.4 5.8 3.5C13.9 5.4 15.4 4 17.8 4 22 4 23.7 8.4 22 11.7 19.5 16.4 12 21 12 21z"
 
 let logoPath = null
@@ -86,108 +88,191 @@ function drawHeader(ctx, host, logo) {
   ctx.fillText(host, PAD + 4, PAD + 262)
 }
 
-// Up to three rows get a roomy layout (place and time on their own lines,
-// larger type) so a short list doesn't float in empty space; more rows
-// share one compact meta line.
-function drawRow(ctx, row, { top, height, left, right, scale, roomy }) {
-  const mid = top + height / 2
+function countPill(ctx, row, { mid, right, scale, size, height }) {
   const full = row.total > 0 && row.count >= row.total
-
-  ctx.font = font(800, 48 * scale)
-  const countText = `${row.count}/${row.total}`
-  const pillW = ctx.measureText(countText).width + 44 * scale
-  const pillH = 76 * scale
-  const pillX = right - pillW
+  ctx.font = font(800, size * scale)
+  const text = `${row.count}/${row.total}`
+  const w = ctx.measureText(text).width + 40 * scale
+  const h = height * scale
+  const x = right - w
   ctx.fillStyle = full ? PALETTE.accent : PALETTE.tint
-  pill(ctx, pillX, mid - pillH / 2, pillW, pillH)
+  pill(ctx, x, mid - h / 2, w, h)
   ctx.fillStyle = full ? PALETTE.accentContent : PALETTE.accentInk
   ctx.textAlign = "center"
   ctx.textBaseline = "middle"
-  ctx.fillText(countText, pillX + pillW / 2, mid + 2 * scale)
+  ctx.fillText(text, x + w / 2, mid + 2 * scale)
   ctx.textAlign = "left"
   ctx.textBaseline = "alphabetic"
-
-  const textMax = pillX - left - 28
-  const meta = roomy
-    ? [row.place, row.when].filter(Boolean)
-    : [[row.place, row.when].filter(Boolean).join(" · ")].filter(Boolean)
-  const tagH = row.tag ? 32 * scale : 0
-  const titleH = 50 * scale
-  const lineH = 40 * scale
-  let y = mid - (tagH + titleH + meta.length * lineH) / 2
-
-  if (row.tag) {
-    ctx.fillStyle = PALETTE.accentInk
-    ctx.font = font(700, 22 * scale)
-    ctx.letterSpacing = "1.5px"
-    ctx.fillText(ellipsize(ctx, row.tag.toUpperCase(), textMax), left, y + 22 * scale)
-    ctx.letterSpacing = "0px"
-    y += tagH
-  }
-
-  ctx.fillStyle = PALETTE.ink
-  ctx.font = font(800, 44 * scale)
-  ctx.letterSpacing = "-0.5px"
-  ctx.fillText(ellipsize(ctx, row.title, textMax), left, y + 40 * scale)
-  ctx.letterSpacing = "0px"
-  y += titleH
-
-  ctx.fillStyle = PALETTE.muted
-  ctx.font = font(400, 30 * scale)
-  meta.forEach((line, i) => ctx.fillText(ellipsize(ctx, line, textMax), left, y + 8 * scale + (i + 1) * lineH - 10 * scale))
+  return x
 }
 
-function drawList(ctx, rows) {
+function drawTag(ctx, tag, x, y, maxWidth, scale) {
+  ctx.fillStyle = PALETTE.accentInk
+  ctx.font = font(700, 20 * scale)
+  ctx.letterSpacing = "1.5px"
+  ctx.fillText(ellipsize(ctx, tag.toUpperCase(), maxWidth), x, y)
+  ctx.letterSpacing = "0px"
+}
+
+function drawTitle(ctx, title, x, y, maxWidth, size) {
+  ctx.fillStyle = PALETTE.ink
+  ctx.font = font(800, size)
+  ctx.letterSpacing = "-0.5px"
+  ctx.fillText(ellipsize(ctx, title, maxWidth), x, y)
+  ctx.letterSpacing = "0px"
+}
+
+// Two lines: [tag] / title / "19h · place".
+function drawRoomyRow(ctx, row, { top, height, left, right, scale }) {
+  const mid = top + height / 2
+  const pillX = countPill(ctx, row, { mid, right, scale, size: 46, height: 70 })
+  const textMax = pillX - left - 28
+  const meta = [row.time, row.place].filter(Boolean).join(" · ")
+  const tagH = row.tag ? 30 * scale : 0
+  const titleH = 48 * scale
+  const metaH = meta ? 40 * scale : 0
+  let y = mid - (tagH + titleH + metaH) / 2
+
+  if (row.tag) {
+    drawTag(ctx, row.tag, left, y + 21 * scale, textMax, scale)
+    y += tagH
+  }
+  drawTitle(ctx, row.title, left, y + 38 * scale, textMax, 42 * scale)
+  y += titleH
+  if (meta) {
+    ctx.fillStyle = PALETTE.muted
+    ctx.font = font(400, 29 * scale)
+    ctx.fillText(ellipsize(ctx, meta, textMax), left, y + 32 * scale)
+  }
+}
+
+// One line: time · [tag over] title · count. The place is left out.
+function drawDenseRow(ctx, row, { top, height, left, right, scale }) {
+  const mid = top + height / 2
+  const pillX = countPill(ctx, row, { mid, right, scale, size: 38, height: 58 })
+  const timeW = 140 * scale
+  const titleMax = pillX - left - timeW - 24
+
+  ctx.fillStyle = PALETTE.muted
+  ctx.font = font(700, 32 * scale)
+  ctx.textBaseline = "middle"
+  ctx.fillText(row.time || "", left, mid + 1)
+  ctx.textBaseline = "alphabetic"
+
+  if (row.tag) {
+    drawTag(ctx, row.tag, left + timeW, mid - 18 * scale, titleMax, scale)
+    drawTitle(ctx, row.title, left + timeW, mid + 24 * scale, titleMax, 38 * scale)
+  } else {
+    drawTitle(ctx, row.title, left + timeW, mid + 13 * scale, titleMax, 38 * scale)
+  }
+}
+
+const ROWS = {
+  roomy: { height: 132, draw: drawRoomyRow, minScale: 0.85 },
+  dense: { height: 92, draw: drawDenseRow, minScale: 0.78 },
+}
+const PILL_H = 50
+const PILL_GAP = 14
+const CARD_PAD = 8
+const DAY_GAP = 30
+const MORE_H = 60
+const MAX_SCALE = 1.1
+
+const dayHeight = (day, kind) => PILL_H + PILL_GAP + CARD_PAD * 2 + day.rows.length * ROWS[kind].height
+const listHeight = (days, kind) => days.reduce((sum, day) => sum + dayHeight(day, kind), 0) + DAY_GAP * Math.max(0, days.length - 1)
+const rowCount = days => days.reduce((sum, day) => sum + day.rows.length, 0)
+
+// Two-line rows if everything fits, then one-line rows; failing both, keep
+// whole days (never half a day) and close with "+N rolezinhos".
+function plan(days, available) {
+  for (const kind of ["roomy", "dense"]) {
+    const scale = Math.min(MAX_SCALE, available / listHeight(days, kind))
+    if (scale >= ROWS[kind].minScale) return { kind, scale, days, extra: 0 }
+  }
+
+  const scale = ROWS.dense.minScale
+  const budget = available / scale - MORE_H
+  const kept = []
+  let used = 0
+  for (const day of days) {
+    const height = dayHeight(day, "dense") + (kept.length ? DAY_GAP : 0)
+    if (used + height > budget) break
+    kept.push(day)
+    used += height
+  }
+  return { kind: "dense", scale, days: kept, extra: rowCount(days) - rowCount(kept) }
+}
+
+function choose(days) {
+  for (const height of HEIGHTS) {
+    const layout = plan(days, height - LIST_TOP - FOOTER_H)
+    if (layout.extra === 0) return { height, layout }
+  }
+  const height = HEIGHTS[HEIGHTS.length - 1]
+  return { height, layout: plan(days, height - LIST_TOP - FOOTER_H) }
+}
+
+function drawDayPill(ctx, label, x, y, scale) {
+  ctx.font = font(800, 25 * scale)
+  ctx.letterSpacing = "1px"
+  const text = label.toUpperCase()
+  const w = ctx.measureText(text).width + 40 * scale
+  const h = PILL_H * scale
+  ctx.fillStyle = PALETTE.ink
+  pill(ctx, x, y, w, h)
+  ctx.fillStyle = PALETTE.card
+  ctx.textBaseline = "middle"
+  ctx.fillText(text, x + 20 * scale, y + h / 2 + 1)
+  ctx.textBaseline = "alphabetic"
+  ctx.letterSpacing = "0px"
+}
+
+// Each day: a date pill on the background, then a card with that day's rows.
+function drawDays(ctx, height, { kind, scale, days, extra }) {
   const cardX = PAD - 24
   const cardW = WIDTH - 2 * cardX
-  const listTop = PAD + 310
-  const footerH = 110
-  const available = HEIGHT - listTop - footerH
-
-  const shown = rows.slice(0, rows.length > MAX_ROWS ? MAX_ROWS - 1 : MAX_ROWS)
-  const extra = rows.length - shown.length
-  const slots = shown.length + (extra > 0 ? 1 : 0)
-  const roomy = slots <= 3
-  const rowH = roomy ? 232 : Math.min(150, (available - 24) / slots)
-  const scale = roomy ? 1.15 : rowH / 150
-  const cardH = slots * rowH + 24
-  const cardY = listTop + Math.max(0, (available - cardH) / 2 - 20)
-
-  ctx.save()
-  ctx.shadowColor = PALETTE.shadow
-  ctx.shadowBlur = 48
-  ctx.shadowOffsetY = 16
-  ctx.fillStyle = PALETTE.card
-  ctx.beginPath()
-  ctx.roundRect(cardX, cardY, cardW, cardH, 44)
-  ctx.fill()
-  ctx.restore()
-
   const left = cardX + 44
   const right = cardX + cardW - 44
+  const row = ROWS[kind]
+  const available = height - LIST_TOP - FOOTER_H
+  const used = (listHeight(days, kind) + (extra ? MORE_H : 0)) * scale
+  let top = LIST_TOP + Math.max(0, (available - used) / 2)
 
-  shown.forEach((row, i) => {
-    const top = cardY + 12 + i * rowH
-    if (i > 0) {
-      ctx.fillStyle = PALETTE.hairline
-      ctx.fillRect(left, top, right - left, 2)
-    }
-    drawRow(ctx, row, { top, height: rowH, left, right, scale, roomy })
+  days.forEach(day => {
+    drawDayPill(ctx, day.date || "Sem data", cardX + 8, top, scale)
+    top += (PILL_H + PILL_GAP) * scale
+
+    const cardH = (CARD_PAD * 2 + day.rows.length * row.height) * scale
+    ctx.save()
+    ctx.shadowColor = PALETTE.shadow
+    ctx.shadowBlur = 36
+    ctx.shadowOffsetY = 12
+    ctx.fillStyle = PALETTE.card
+    ctx.beginPath()
+    ctx.roundRect(cardX, top, cardW, cardH, 36)
+    ctx.fill()
+    ctx.restore()
+
+    let rowTop = top + CARD_PAD * scale
+    day.rows.forEach((item, i) => {
+      if (i > 0) {
+        ctx.fillStyle = PALETTE.hairline
+        ctx.fillRect(left, rowTop, right - left, 2)
+      }
+      row.draw(ctx, item, { top: rowTop, height: row.height * scale, left, right, scale })
+      rowTop += row.height * scale
+    })
+    top += cardH + DAY_GAP * scale
   })
 
   if (extra > 0) {
-    const top = cardY + 12 + shown.length * rowH
-    ctx.fillStyle = PALETTE.hairline
-    ctx.fillRect(left, top, right - left, 2)
     ctx.fillStyle = PALETTE.muted
-    ctx.font = font(700, 34 * scale)
-    ctx.textBaseline = "middle"
-    ctx.fillText(`+${extra} rolezinhos`, left, top + rowH / 2)
-    ctx.textBaseline = "alphabetic"
+    ctx.font = font(700, 32 * scale)
+    ctx.fillText(`+${extra} ${extra === 1 ? "rolezinho" : "rolezinhos"}`, cardX + 8, top + 20 * scale)
   }
 }
 
-function drawFooter(ctx, host) {
+function drawFooter(ctx, host, height) {
   const size = 28
   const before = "Feito com "
   const after = " em "
@@ -200,7 +285,7 @@ function drawFooter(ctx, host) {
   const hostW = ctx.measureText(host).width
 
   let x = (WIDTH - (beforeW + heartW + afterW + hostW)) / 2
-  const y = HEIGHT - 60
+  const y = height - 60
 
   ctx.fillStyle = PALETTE.muted
   ctx.font = font(600, size)
@@ -224,23 +309,24 @@ function drawFooter(ctx, host) {
   ctx.fillText(host, x, y)
 }
 
-export async function drawShareImage(canvas, rows, host) {
+export async function drawShareImage(canvas, days, host) {
   const [logo] = await Promise.all([loadLogo(), loadFonts()])
+  const { height, layout } = choose(days)
   canvas.width = WIDTH
-  canvas.height = HEIGHT
+  canvas.height = height
   const ctx = canvas.getContext("2d")
 
   ctx.fillStyle = PALETTE.bg
-  ctx.fillRect(0, 0, WIDTH, HEIGHT)
+  ctx.fillRect(0, 0, WIDTH, height)
   const glow = ctx.createRadialGradient(WIDTH - 60, 40, 0, WIDTH - 60, 40, 520)
   glow.addColorStop(0, PALETTE.glow)
   glow.addColorStop(1, PALETTE.glowEnd)
   ctx.fillStyle = glow
-  ctx.fillRect(0, 0, WIDTH, HEIGHT)
+  ctx.fillRect(0, 0, WIDTH, height)
 
   drawHeader(ctx, host, logo)
-  drawList(ctx, rows)
-  drawFooter(ctx, host)
+  drawDays(ctx, height, layout)
+  drawFooter(ctx, host, height)
 }
 
 const FILENAME = "rolezinhos.png"
@@ -285,8 +371,8 @@ export const ShareImage = {
   },
 
   render() {
-    const rows = JSON.parse(this.el.dataset.rows || "[]")
-    this.drawing = drawShareImage(this.canvas, rows, this.el.dataset.host || "")
+    const days = JSON.parse(this.el.dataset.days || "[]")
+    this.drawing = drawShareImage(this.canvas, days, this.el.dataset.host || "")
   },
 
   async act(action) {
