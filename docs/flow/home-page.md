@@ -1,5 +1,5 @@
 ---
-updated_at: 27/11/2026
+updated_at: 30/11/2026
 ---
 
 # Home Page
@@ -40,8 +40,9 @@ group chat, or one image for a social post ("Multi share").
 > "Rolezinhos ativos" with three lines and links into the group chat.
 
 > **Rafael** wants his followers to see what is on this month. In the same sheet he
-> ticks "Gerar imagem", checks the preview — names, places, times, and "12/18" next to
-> each — and taps "Compartilhar" to post the picture to his Instagram story.
+> ticks "Gerar imagem", checks the preview — one card per day, with names, times,
+> places, and "12/18" next to each — and taps "Compartilhar" to post the picture to his
+> Instagram story.
 
 ---
 
@@ -169,39 +170,48 @@ A live preview of the message with "Copiar" / "Compartilhar" actions.
 
 - **Passwords:** "Incluir as senhas no texto" appears when one of the events has a
   password. Passwords are part of the page only while it is checked.
-- **Message** (`Rolezinho.MultiShare.to_text/3`):
+- **Message** (`Rolezinho.MultiShare.to_text/3`): one paragraph per event, in the
+  sheet's order. A dated event starts with its date, weekday, and time, read in Brasília
+  ("19h", "21h30"); an undated one starts with its title. The parentheses hold the
+  count, prefixed by the status label when there is one: filled/capacity in "vagas",
+  or paid/filled in "pagos" under "Apenas pagamentos".
 
 ```text
 Rolezinhos ativos
 
-* Vôlei: 12/18. https://rolezinho.lubien.dev/r/volei
-* Churras: Apenas pagamentos 11/12. https://rolezinho.lubien.dev/r/churras
-* Coworking: Averiguando Resenha 03/08. https://rolezinho.lubien.dev/r/coworking Senha: fofoca
-```
+* 30/11 (Segunda-feira) 19h - Vôlei (13 de 18 vagas): https://rolezinho.lubien.dev/r/volei
 
-Counts are zero-padded to two digits: filled/capacity, or paid/filled under
-"Apenas pagamentos".
+* 02/12 (Quarta-feira) 14h - Coworking (Averiguando Resenha: 3 de 8 vagas): https://rolezinho.lubien.dev/r/coworking Senha: fofoca
+
+* Churras (Apenas pagamentos: 11 de 12 pagos): https://rolezinho.lubien.dev/r/churras
+```
 
 ### Image
 
-A preview of a 1080x1350 (4:5) PNG with "Baixar" / "Compartilhar" actions.
-"Compartilhar" opens the system share sheet with the file where the browser can share
-files, and downloads it otherwise.
+A preview of a PNG with "Baixar" / "Compartilhar" actions. "Compartilhar" opens the
+system share sheet with the file where the browser can share files, and downloads it
+otherwise.
 
-- **Rows** (`Rolezinho.MultiShare.to_image_rows/1`): title, place, start time
-  ("Sex, 04/12 · 19h", minutes only when not on the hour, read in Brasília), the count,
-  and a status tag ("Apenas pagamentos" or "Averiguando Resenha"). The count follows the
-  text: filled/capacity, or paid/filled under "Apenas pagamentos".
+- **Days** (`Rolezinho.MultiShare.to_image_days/1`): events grouped by their day in
+  Brasília, days in date order, undated events last under "Sem data". Each row carries
+  the title, place, time, count, and a status tag ("Apenas pagamentos" or "Averiguando
+  Resenha"). The count follows the text.
 - **Public by design:** the image is meant for social posts, so it never carries a
   password, and a password-protected event leaves its place out — the place is part of
   what the password gates. The password checkbox is hidden while "Gerar imagem" is on.
 - **Drawing** happens in the browser, in the `ShareImage` hook, on a `<canvas>`: the
-  "Rolezinhos" title with the logo and the app's host, a card with one row per event,
-  and the footer "Feito com [heart] em <host>", the heart drawn in the accent color. Always in the light palette, whatever the
-  viewer's theme.
-- **Layout by size:** up to three rows get a roomy layout (larger type, place and time
-  on separate lines); four to seven share one compact meta line; eight or more show six
-  rows plus "+N rolezinhos". Long titles end in "…".
+  "Rolezinhos" title with the logo and the app's host, then one card per day under a
+  dark date pill ("30/11 · SEGUNDA-FEIRA"), then the footer "Feito com [heart] em
+  <host>", the heart drawn in the accent color. Always in the light palette, whatever
+  the viewer's theme.
+- **Layout by size**, first that fits:
+  1. 1080x1350 (4:5, feed post) with two-line rows: tag, title, "19h · place".
+  2. 4:5 with one-line rows: time, title (tag above it), count; the place is left out.
+  3. 1080x1920 (9:16, story) with two-line, then one-line rows.
+  4. 9:16 with one-line rows, keeping whole days only — never half a day — and closing
+     with "+N rolezinhos".
+
+  Type scales down a little before the next step kicks in. Long titles end in "…".
 
 ```text
 +-----------------------------------+
@@ -209,13 +219,19 @@ files, and downloads it otherwise.
 | Rolezinhos                        |
 | rolezinho.lubien.dev              |
 |                                   |
+| (30/11 · SEGUNDA-FEIRA)           |
 |  +-----------------------------+  |
-|  | Vôlei de quinta     (12/18) |  |
-|  | Quadra do Ibirapuera        |  |
-|  | Sex, 04/12 · 19h            |  |
+|  | Vôlei               (13/18) |  |
+|  | 19h · Quadra do Ibirapuera  |  |
 |  |-----------------------------|  |
-|  | Churras de fim...   (24/24) |  |
-|  | ...                         |  |
+|  | AVERIGUANDO RESENHA         |  |
+|  | Board games          (5/10) |  |
+|  | 21h · Ludus Luderia         |  |
+|  +-----------------------------+  |
+| (02/12 · QUARTA-FEIRA)            |
+|  +-----------------------------+  |
+|  | Coworking livre      (3/10) |  |
+|  | 14h                         |  |
 |  +-----------------------------+  |
 |                                   |
 |  Feito com [heart] em rolezin...  |

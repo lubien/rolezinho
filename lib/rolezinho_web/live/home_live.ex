@@ -170,11 +170,11 @@ defmodule RolezinhoWeb.HomeLive do
       :multi_share_text,
       MultiShare.to_text(selected_events, &event_url/1, include_password: password?)
     )
-    |> assign(:multi_share_image_rows, image_rows(image?, selected_events))
+    |> assign(:multi_share_image_days, image_days(image?, selected_events))
   end
 
-  defp image_rows(false, _events), do: []
-  defp image_rows(true, events), do: MultiShare.to_image_rows(events)
+  defp image_days(false, _events), do: []
+  defp image_days(true, events), do: MultiShare.to_image_days(events)
 
   defp app_host, do: URI.parse(RolezinhoWeb.Endpoint.url()).host
 
@@ -467,7 +467,7 @@ defmodule RolezinhoWeb.HomeLive do
           :if={@share_image?}
           id="multi-share-image"
           phx-hook="ShareImage"
-          data-rows={Jason.encode!(@multi_share_image_rows)}
+          data-days={Jason.encode!(@multi_share_image_days)}
           data-host={app_host()}
           class="mt-3"
         >
@@ -476,7 +476,7 @@ defmodule RolezinhoWeb.HomeLive do
             phx-update="ignore"
             role="img"
             aria-label="Prévia da imagem com seus rolezinhos"
-            class="mx-auto aspect-[4/5] w-full max-w-72 rounded-cta border border-ink/8 bg-canvas"
+            class="mx-auto block h-auto max-h-[28rem] w-auto max-w-full rounded-cta border border-ink/8 bg-canvas"
           />
         </div>
 
