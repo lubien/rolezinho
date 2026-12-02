@@ -31,6 +31,22 @@ defmodule RolezinhoWeb.HomeMembershipTest do
 
   defp card(slug), do: ~s(a[href="/r/#{slug}"])
 
+  defp create_user do
+    {:ok, user} =
+      Rolezinho.Accounts.find_or_create_by_github(%{
+        "github_id" => System.unique_integer([:positive]),
+        "github_login" => "hm-user-#{System.unique_integer([:positive])}"
+      })
+
+    user
+  end
+
+  defp signed_in_conn(conn, user) do
+    conn
+    |> Plug.Test.init_test_session(%{})
+    |> Plug.Conn.put_session(:current_user_id, user.id)
+  end
+
   test "a public rolê I joined on this device says Participando", %{conn: conn} do
     event = create_event(%{"slug" => "hm-joined"})
     {:ok, _, _} = Events.add_party(event, "Eu", 1, participant_id: "tok-me")
@@ -187,5 +203,50 @@ defmodule RolezinhoWeb.HomeMembershipTest do
 
     {:ok, view, _html} = live(signed_in, ~p"/")
     refute has_element?(view, "#home-sign-in-prompt")
+  end
+
+  describe "signed in" do
+    test "a rolê I joined from another device says Participando", %{conn: conn} do
+      user = create_user()
+      event = create_event(%{"slug" => "hm-user-joined"})
+      {:ok, _, _} = Events.add_party(event, "Eu", 1, user_id: user.id)
+
+      {:ok, view, _html} = live(signed_in_conn(conn, user), ~p"/")
+
+      assert has_element?(view, card("hm-user-joined") <> ".border-info", "Participando")
+    end
+
+    test "the waiting list says Na espera", %{conn: conn} do
+      user = create_user()
+      event = create_event(%{"slug" => "hm-user-wait", "main_size" => "1"})
+      {:ok, event, _} = Events.add_party(event, "Alguém", 1)
+      {:ok, _, _} = Events.add_party(event, "Eu", 1, user_id: user.id)
+
+      {:ok, view, _html} = live(signed_in_conn(conn, user), ~p"/")
+
+      assert has_element?(view, card("hm-user-wait") <> ".border-info", "Na espera")
+    end
+
+    test "a hidden rolê I joined shows up", %{conn: conn} do
+      user = create_user()
+      event = create_event(%{"slug" => "hm-user-hidden"})
+      {:ok, event, _} = Events.add_party(event, "Eu", 1, user_id: user.id)
+      {:ok, _} = Events.set_hidden(event, true)
+
+      {:ok, view, _html} = live(signed_in_conn(conn, user), ~p"/")
+
+      assert has_element?(view, card("hm-user-hidden") <> ".border-info")
+    end
+
+    test "someone else's row doesn't mark the rolê as mine", %{conn: conn} do
+      user = create_user()
+      other = create_user()
+      event = create_event(%{"slug" => "hm-user-other"})
+      {:ok, _, _} = Events.add_party(event, "Outra pessoa", 1, user_id: other.id)
+
+      {:ok, view, _html} = live(signed_in_conn(conn, user), ~p"/")
+
+      refute has_element?(view, card("hm-user-other") <> ".border-info")
+    end
   end
 end

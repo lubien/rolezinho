@@ -25,6 +25,7 @@ defmodule RolezinhoWeb.Plugs.Participant do
 
   import Plug.Conn
 
+  alias Rolezinho.Event.Membership
   alias Rolezinho.Events
 
   @session_key "participants"
@@ -129,6 +130,31 @@ defmodule RolezinhoWeb.Plugs.Participant do
        :organizer_tokens,
        session_map(Map.get(session, @organizer_key))
      )}
+  end
+
+  @doc """
+  Maps each event's id to what the viewer is to it (`Membership.status/4`),
+  for the cards on the home and group listings.
+
+  Reads the identity from LiveView assigns: this browser's participant and
+  organizer tokens, plus the signed-in user, so an anonymous visitor is
+  recognized by the device and a signed-in one on any device. Creating the
+  event while signed in counts as organizing it.
+  """
+  @spec memberships([Rolezinho.Event.t()], map()) :: %{integer() => Membership.status()}
+  def memberships(events, assigns) when is_list(events) do
+    participants = Map.get(assigns, :participants) || %{}
+    organizer_tokens = Map.get(assigns, :organizer_tokens) || %{}
+    user_id = Map.get(assigns, :current_user_id)
+    session = %{@organizer_key => organizer_tokens}
+
+    Map.new(events, fn event ->
+      organizer? =
+        organizer?(session, event) or
+          (is_integer(user_id) and event.created_by_user_id == user_id)
+
+      {event.id, Membership.status(event, Map.get(participants, event.slug), user_id, organizer?)}
+    end)
   end
 
   defp token_matches?(tokens, %Rolezinho.Event{slug: slug, organizer_token: expected})

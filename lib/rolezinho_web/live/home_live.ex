@@ -19,7 +19,6 @@ defmodule RolezinhoWeb.HomeLive do
   alias Rolezinho.Events
   alias Rolezinho.Group
   alias Rolezinho.Groups
-  alias Rolezinho.Event.Membership
   alias Rolezinho.MultiShare
   alias RolezinhoWeb.Plugs.Participant
   alias RolezinhoWeb.Components.UI.BottomSheet
@@ -85,34 +84,32 @@ defmodule RolezinhoWeb.HomeLive do
     # The public listing plus the viewer's own rolês: created or joined while
     # signed in, or held by this browser's participant/organizer tokens.
     user_id = socket.assigns[:current_user_id]
-    participants = socket.assigns[:participants] || %{}
-    organizer_tokens = socket.assigns[:organizer_tokens] || %{}
-    device_slugs = Enum.uniq(Map.keys(participants) ++ Map.keys(organizer_tokens))
 
-    with_membership =
-      user_id
-      |> Events.list_home_for(device_slugs)
-      |> Enum.map(fn event ->
-        organizer? =
-          Participant.organizer?(%{"organizer_tokens" => organizer_tokens}, event) or
-            (is_integer(user_id) and event.created_by_user_id == user_id)
+    device_slugs =
+      Enum.uniq(
+        Map.keys(socket.assigns[:participants] || %{}) ++
+          Map.keys(socket.assigns[:organizer_tokens] || %{})
+      )
 
-        {event, Membership.status(event, Map.get(participants, event.slug), user_id, organizer?)}
-      end)
-      |> Enum.filter(fn {event, member} -> listable?(event, member, socket) end)
-      |> Enum.sort_by(fn {event, _member} -> group_order(event) end)
+    events = Events.list_home_for(user_id, device_slugs)
+    membership = Participant.memberships(events, socket.assigns)
+
+    listed =
+      events
+      |> Enum.filter(&listable?(&1, membership[&1.id], socket))
+      |> Enum.sort_by(&group_order/1)
 
     socket
-    |> assign(:events, Enum.map(with_membership, &elem(&1, 0)))
-    |> assign(:membership, Map.new(with_membership, fn {event, member} -> {event.id, member} end))
+    |> assign(:events, listed)
+    |> assign(:membership, membership)
     # Groups holding a rolê the viewer is part of get the same blue as those
     # rolês' cards. Built from the already-gated list, so a locked group never
     # gains a marker.
     |> assign(
       :member_group_ids,
       for(
-        {%Event{group_id: id}, member} when not is_nil(id) and not is_nil(member) <-
-          with_membership,
+        %Event{group_id: id} = event when not is_nil(id) <- listed,
+        not is_nil(membership[event.id]),
         into: MapSet.new(),
         do: id
       )

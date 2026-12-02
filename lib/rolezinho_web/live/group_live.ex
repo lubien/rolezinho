@@ -19,6 +19,7 @@ defmodule RolezinhoWeb.GroupLive do
   alias Rolezinho.Group
   alias Rolezinho.Groups
   alias Rolezinho.Notifications
+  alias RolezinhoWeb.Plugs.Participant
   alias RolezinhoWeb.Components.UI.BottomSheet
 
   @impl true
@@ -91,6 +92,7 @@ defmodule RolezinhoWeb.GroupLive do
     |> assign(:owner?, owner?)
     |> assign(:password_protected?, Group.password_protected?(group))
     |> assign(:events, events)
+    |> assign(:membership, Participant.memberships(events, socket.assigns))
     |> assign(:page_title, page_title_for(group, socket))
     |> assign(:following?, Notifications.following?(socket.assigns[:current_user_id], group.id))
   end
@@ -243,6 +245,7 @@ defmodule RolezinhoWeb.GroupLive do
         <.group_view
           group={@group}
           events={@events}
+          membership={@membership}
           editable?={@editable?}
           password_protected?={@password_protected?}
           current_admin?={@current_admin?}
@@ -323,6 +326,7 @@ defmodule RolezinhoWeb.GroupLive do
 
   attr :group, :map, required: true
   attr :events, :list, required: true
+  attr :membership, :map, required: true
   attr :editable?, :boolean, required: true
   attr :password_protected?, :boolean, required: true
   attr :current_admin?, :boolean, required: true
@@ -418,6 +422,7 @@ defmodule RolezinhoWeb.GroupLive do
               filled={filled_count(event)}
               capacity={event.main_capacity}
               names={attendee_names(event)}
+              member={@membership[event.id]}
               navigate={~p"/r/#{event.slug}"}
             />
           </li>
