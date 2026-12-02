@@ -18,8 +18,8 @@ updated_at: 30/11/2026
 The home page (`/`) lists what is happening: public groups, public events, and every
 event the viewer is part of. The viewer's own events stand out in blue with a pill
 saying how they are involved ("Participando", "Na espera", "Organizando", or
-"Caloteiro"). Signed-in organizers can also bundle their events into one message for a
-group chat, or one image for a social post ("Multi share").
+"Caloteiro"). The viewer can also bundle the events they are part of into one message
+for a group chat, or one image for a social post ("Multi share").
 
 ---
 
@@ -39,6 +39,10 @@ group chat, or one image for a social post ("Multi share").
 > taps the share button, unticks the finished-but-not-closed karaokê, and pastes
 > "Rolezinhos ativos" with three lines and links into the group chat.
 
+> **Juliana** never signed in, but she is on the list for two rolês her friends
+> organize. She taps the share button, sees both checked, and forwards them to her
+> sister's group chat with the links.
+
 > **Rafael** wants his followers to see what is on this month. In the same sheet he
 > ticks "Gerar imagem", checks the preview — one card per day, with names, times,
 > places, and "12/18" next to each — and taps "Compartilhar" to post the picture to his
@@ -50,9 +54,9 @@ group chat, or one image for a social post ("Multi share").
 
 | Level | Can |
 | --- | --- |
-| Anonymous visitor | See public groups and public events; see the events they joined or organize from this device, marked in blue; see the sign-in prompt |
+| Anonymous visitor | See public groups and public events; see the events they joined or organize from this device, marked in blue; use Multi share for those events; see the sign-in prompt |
 | Session with unlocked group | Additionally see their events inside that password-protected group |
-| Signed-in user | Additionally see the events they created or joined while signed in, from any device; use Multi share for the events they created |
+| Signed-in user | Additionally see the events they created or joined while signed in, from any device, and use Multi share for them |
 | Admin | Group password gates are open; otherwise the same as the levels above (an admin is not "on" every event) |
 
 "Part of an event" is decided per event with the same identities the event page uses
@@ -71,7 +75,7 @@ flowchart TD
     H --> G["Groups row<br/>Groups.list_public/0"]
     H --> F["Category chips<br/>(4+ events)"]
     H --> L["Event cards<br/>(RoleCard)"]
-    H --> S["Share button + Multi share sheet<br/>(signed-in owners only)"]
+    H --> S["Share button + Multi share sheet<br/>(viewers part of at least one event)"]
     L -->|navigate| E["/r/:slug"]
     G -->|navigate| GP["/g/:slug"]
     P -->|navigate| SI["/entrar?return_to=/"]
@@ -152,14 +156,17 @@ device that holds the tokens; signing in makes it follow the account.
 
 ## Multi Share
 
-A share button in the header, for signed-in users who created at least one shareable
-event. It opens a sheet listing those events, all checked by default. Below the list,
+A share button in the header, for any viewer who is part of at least one listed event
+— organizing it, on its main or waiting list, or owing on it — signed in or not. It
+opens a sheet listing those events, all checked by default. Below the list,
 the "Gerar imagem" checkbox picks the output: a text message (default) or an image.
 Both follow the same selection.
 
-- **Which events:** `Events.list_shareable_for/1` — created by the user and not
-  `:done`, hidden and grouped included — minus events inside a group the viewer can't
-  currently open, so their titles never reach the page.
+- **Which events:** the home listing's events where the viewer has a membership status
+  (`Rolezinho.Event.Membership.status/4` is not `nil`), ordered by date (undated last),
+  then title. Hidden and grouped events are included; `:done` events and events inside
+  a group the viewer can't currently open are not, since the listing already excludes
+  them — their titles never reach the page.
 - **Selection** is kept on the server. A toggled id is honored only if it belongs to
   the viewer's shareable events, so a forged id can't pull someone else's event into
   the output.
@@ -169,7 +176,9 @@ Both follow the same selection.
 A live preview of the message with "Copiar" / "Compartilhar" actions.
 
 - **Passwords:** "Incluir as senhas no texto" appears when one of the events has a
-  password. Passwords are part of the page only while it is checked.
+  password. Passwords are part of the page only while it is checked. Any viewer with a
+  part in the event can include its password, participants as well as organizers — an
+  event password is friction, not secrecy (`SECURITY.md` §3).
 - **Message** (`Rolezinho.MultiShare.to_text/3`): one paragraph per event, in the
   sheet's order. A dated event starts with its date, weekday, and time, read in Brasília
   ("19h", "21h30"); an undated one starts with its title. The parentheses hold the
@@ -287,4 +296,3 @@ checked).
 | Tests | [group_home_listing_test.exs](../../test/rolezinho_web/live/group_home_listing_test.exs) |
 | Tests | [membership_test.exs](../../test/rolezinho/event/membership_test.exs) |
 | Tests | [multi_share_test.exs](../../test/rolezinho/multi_share_test.exs) |
-| Tests | [events_shareable_test.exs](../../test/rolezinho/events_shareable_test.exs) |

@@ -49,8 +49,8 @@ defmodule RolezinhoWeb.HomeLive do
     {:noreply, socket |> assign(:category, category) |> apply_filter()}
   end
 
-  # Ids arrive from the client, so only ids of the caller's own shareable
-  # events are honored — anything else is dropped before it can reach the
+  # Ids arrive from the client, so only ids of events the caller has a part
+  # in are honored — anything else is dropped before it can reach the
   # text.
   def handle_event("multi_share_toggle", %{"id" => id}, socket) do
     %{share_selected: selected, shareable_events: shareable} = socket.assigns
@@ -116,18 +116,20 @@ defmodule RolezinhoWeb.HomeLive do
     )
     |> assign(:groups, Groups.list_public())
     |> apply_filter()
-    |> load_shareable(user_id)
+    |> load_shareable(with_membership)
   end
 
+  # Shareable = every rolê the viewer has a part in (organizing, on a list,
+  # owing). Built from the already-gated listing, so an event inside a group
+  # this viewer can't open never gets its title into the share sheet.
   # Everything starts selected; on a live refresh the existing selection is
-  # kept, minus events that stopped being shareable, plus newly created ones.
-  defp load_shareable(socket, user_id) do
-    # Same group gate as the listing: an event inside a group this viewer
-    # can't open doesn't get its title into the share sheet either.
+  # kept, minus events that stopped being shareable, plus new ones.
+  defp load_shareable(socket, with_membership) do
     shareable =
-      user_id
-      |> Events.list_shareable_for()
-      |> Enum.filter(&group_open?(&1, socket))
+      with_membership
+      |> Enum.reject(fn {_event, member} -> is_nil(member) end)
+      |> Enum.map(fn {event, _member} -> event end)
+      |> Enum.sort_by(&share_order/1)
 
     ids = MapSet.new(shareable, & &1.id)
 
@@ -140,6 +142,12 @@ defmodule RolezinhoWeb.HomeLive do
     |> assign(:share_has_password?, Enum.any?(shareable, &Event.password_protected?/1))
     |> assign_multi_share_text()
   end
+
+  # Same order the share text reads in: by date, undated last, then title.
+  defp share_order(%Event{starts_at: nil, title: title}), do: {1, 0, title}
+
+  defp share_order(%Event{starts_at: starts_at, title: title}),
+    do: {0, DateTime.to_unix(starts_at), title}
 
   defp merge_selection(nil, _previous, ids), do: ids
 

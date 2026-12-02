@@ -1,7 +1,8 @@
 defmodule RolezinhoWeb.HomeMultiShareTest do
   @moduledoc """
-  The home page "multi share" sheet: a signed-in owner picks some of their
-  non-done rolezinhos and gets one message to paste into a group chat.
+  The home page "multi share" sheet: the viewer picks some of the non-done
+  rolezinhos they have a part in — organizing, on a list, or owing — and gets
+  one message to paste into a group chat.
   """
   use RolezinhoWeb.ConnCase, async: false
 
@@ -9,6 +10,7 @@ defmodule RolezinhoWeb.HomeMultiShareTest do
 
   alias Rolezinho.Accounts
   alias Rolezinho.Events
+  alias Rolezinho.Groups
 
   defp create_user(login) do
     {:ok, user} =
@@ -61,7 +63,7 @@ defmodule RolezinhoWeb.HomeMultiShareTest do
     refute has_element?(view, "#multi-share-sheet")
   end
 
-  test "the share button is absent for a user who owns nothing shareable", %{conn: conn} do
+  test "the share button is absent for a user with no part in any rolê", %{conn: conn} do
     user = create_user("ms-nobody")
 
     {:ok, view, _html} = live(signed_in(conn, user), ~p"/")
@@ -138,6 +140,83 @@ defmodule RolezinhoWeb.HomeMultiShareTest do
     {:ok, view, _html} = live(signed_in(conn, owner), ~p"/")
 
     refute has_element?(view, "#multi-share-password-toggle")
+  end
+
+  describe "rolês the viewer participates in" do
+    test "a signed-in user shares the ones they joined, not the ones they didn't",
+         %{conn: conn} do
+      user = create_user("ms-joiner-1")
+      organizer = create_user("ms-org-1")
+      joined = create_event(organizer, %{"title" => "Fui", "slug" => "ms-joined-1"})
+      create_event(organizer, %{"title" => "Nem fui", "slug" => "ms-not-joined-1"})
+
+      {:ok, _} = Events.add_to_main(joined, "Alice", participant_id: "tok", user_id: user.id)
+
+      {:ok, view, _html} = live(signed_in(conn, user), ~p"/")
+
+      assert has_element?(view, "#multi-share-event-#{joined.id}[checked]")
+      assert share_text(view) =~ "/r/ms-joined-1"
+      refute share_text(view) =~ "Nem fui"
+    end
+
+    test "an anonymous visitor shares what they joined from this browser", %{conn: conn} do
+      event = create_event(nil, %{"title" => "Na fila", "slug" => "ms-device-1"})
+      {:ok, _, _} = Events.add_party(event, "Eu", 1, participant_id: "tok-me")
+
+      conn =
+        conn
+        |> Plug.Test.init_test_session(%{})
+        |> Plug.Conn.put_session(:participants, %{event.slug => "tok-me"})
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, "#multi-share-btn")
+      assert has_element?(view, "#multi-share-event-#{event.id}[checked]")
+      assert share_text(view) =~ "/r/ms-device-1"
+    end
+
+    test "a participant can include the event's password", %{conn: conn} do
+      user = create_user("ms-joiner-2")
+      organizer = create_user("ms-org-2")
+      event = create_event(organizer, %{"title" => "Trancado", "slug" => "ms-locked-joined"})
+      {:ok, event} = Events.update_password(event, "fofoca")
+      {:ok, _} = Events.add_to_main(event, "Alice", participant_id: "tok", user_id: user.id)
+
+      {:ok, view, _html} = live(signed_in(conn, user), ~p"/")
+
+      view |> element("#multi-share-password-toggle") |> render_click()
+      assert share_text(view) =~ "/r/ms-locked-joined Senha: fofoca"
+    end
+
+    test "a rolê inside a locked group stays out of the sheet", %{conn: conn} do
+      user = create_user("ms-joiner-3")
+
+      {:ok, group} =
+        Groups.create(%{
+          "name" => "Grupo Trancado",
+          "slug" => "ms-g-#{System.unique_integer([:positive])}",
+          "password" => "segredo"
+        })
+
+      {:ok, event} =
+        Events.create(
+          %{
+            "title" => "Escondido no grupo",
+            "slug" => "ms-in-locked-group",
+            "main_size" => "3",
+            "wait_size" => "0"
+          },
+          admin?: true,
+          group_id: group.id
+        )
+
+      {:ok, _} = Events.add_to_main(event, "Alice", participant_id: "tok", user_id: user.id)
+
+      {:ok, view, html} = live(signed_in(conn, user), ~p"/")
+
+      refute has_element?(view, "#multi-share-btn")
+      refute html =~ "Escondido no grupo"
+    end
   end
 
   defp image_days(view) do
