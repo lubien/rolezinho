@@ -189,10 +189,12 @@ defmodule RolezinhoWeb.EventNewSlugAutofillTest do
       end
     end
 
-    test "Advanced starts collapsed and keeps the open state out of server patches",
+    test "the optional and Advanced cards start collapsed and keep the open state out of server patches",
          %{view: view} do
-      refute has_element?(view, "details#new-event-advanced[open]")
-      assert has_element?(view, "details#new-event-advanced[phx-mounted]")
+      for id <- ~w(new-event-details new-event-advanced) do
+        refute has_element?(view, "details##{id}[open]")
+        assert has_element?(view, "details##{id}[phx-mounted]")
+      end
     end
   end
 

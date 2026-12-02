@@ -276,21 +276,13 @@ defmodule RolezinhoWeb.EventNewLive do
             </div>
           </section>
 
-          <section
+          <.collapsible_card
             id="new-event-details"
-            class="mt-3 rounded-card border border-hairline bg-base-100 p-4 shadow-card"
+            title="Onde e quando"
+            subtitle="Pode deixar em branco e preencher depois."
+            optional
           >
-            <div class="flex items-baseline justify-between gap-2">
-              <h2 class="text-[13px] font-extrabold">Onde e quando</h2>
-              <span class="rounded-full bg-tint px-2 py-0.5 text-[11px] font-semibold text-muted">
-                Opcional
-              </span>
-            </div>
-            <p class="mt-0.5 text-[11px] text-muted">
-              Pode deixar em branco e preencher depois.
-            </p>
-
-            <div class="mt-3.5 space-y-3">
+            <div class="space-y-3 py-4">
               <.input field={@form[:local]} label="Onde" placeholder="ex.: Rua Caripunas" />
               <div class="grid grid-cols-2 gap-2">
                 <.input field={@form[:date]} type="date" label="Quando" />
@@ -312,7 +304,7 @@ defmodule RolezinhoWeb.EventNewLive do
                 <option :for={suggestion <- @category_suggestions} value={suggestion} />
               </datalist>
             </div>
-          </section>
+          </.collapsible_card>
 
           <.action_button
             :if={not @payment_open?}
@@ -391,34 +383,12 @@ defmodule RolezinhoWeb.EventNewLive do
             </div>
           </section>
 
-          <!--
-            Advanced is a native <details>: collapsing only hides it, the
-            inputs stay in the form and keep their values. `ignore_attributes`
-            stops LiveView patches from resetting the open/closed state the
-            browser owns. The `.OpenOnInvalid` hook covers the one gap: an
-            invalid field inside a collapsed <details> silently blocks the
-            submit, so it opens the card and lets the browser point at it.
-          -->
-          <details
+          <.collapsible_card
             id="new-event-advanced"
-            phx-hook=".OpenOnInvalid"
-            phx-mounted={JS.ignore_attributes(["open"])}
-            class="group mt-3 rounded-card border border-hairline bg-base-100 shadow-card"
+            title="Avançado"
+            subtitle="Vagas, visibilidade, senha e link. Já vem preenchido."
           >
-            <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 p-4 [&::-webkit-details-marker]:hidden">
-              <div>
-                <h2 class="text-[13px] font-extrabold">Avançado</h2>
-                <p class="mt-0.5 text-[11px] text-muted">
-                  Vagas, visibilidade, senha e link. Já vem preenchido.
-                </p>
-              </div>
-              <.icon
-                name="tabler-chevron-down"
-                class="size-[18px] shrink-0 text-muted transition-transform group-open:rotate-180"
-              />
-            </summary>
-
-            <div class="divide-y divide-hairline border-t border-hairline px-4">
+            <div class="divide-y divide-hairline">
               <div class="py-4">
                 <h3 class="text-[13px] font-bold">Vagas</h3>
                 <div class="mt-3 grid grid-cols-2 gap-2">
@@ -508,17 +478,63 @@ defmodule RolezinhoWeb.EventNewLive do
                 </div>
               </div>
             </div>
-          </details>
-          <script :type={Phoenix.LiveView.ColocatedHook} name=".OpenOnInvalid">
-            export default {
-              mounted() {
-                this.el.addEventListener("invalid", () => { this.el.open = true }, true)
-              }
-            }
-          </script>
+          </.collapsible_card>
         </.form>
       </div>
     </Layouts.app>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :subtitle, :string, required: true
+  attr :optional, :boolean, default: false, doc: "shows the \"Opcional\" tag next to the title"
+  slot :inner_block, required: true
+
+  # A card that starts collapsed. It is a native <details>, so collapsing only
+  # hides it: the inputs stay in the form and keep their values.
+  # `ignore_attributes` stops LiveView patches from resetting the open/closed
+  # state the browser owns. `.OpenOnInvalid` covers the one gap: an invalid
+  # field inside a collapsed <details> silently blocks the submit, so the hook
+  # opens the card and lets the browser point at the field.
+  defp collapsible_card(assigns) do
+    ~H"""
+    <details
+      id={@id}
+      phx-hook=".OpenOnInvalid"
+      phx-mounted={JS.ignore_attributes(["open"])}
+      class="group mt-3 rounded-card border border-hairline bg-base-100 shadow-card"
+    >
+      <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 p-4 [&::-webkit-details-marker]:hidden">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-[13px] font-extrabold">{@title}</h2>
+            <span
+              :if={@optional}
+              class="rounded-full bg-tint px-2 py-0.5 text-[11px] font-semibold text-muted"
+            >
+              Opcional
+            </span>
+          </div>
+          <p class="mt-0.5 text-[11px] text-muted">{@subtitle}</p>
+        </div>
+        <.icon
+          name="tabler-chevron-down"
+          class="size-[18px] shrink-0 text-muted transition-transform group-open:rotate-180"
+        />
+      </summary>
+
+      <div class="border-t border-hairline px-4">
+        {render_slot(@inner_block)}
+      </div>
+    </details>
+    <script :type={Phoenix.LiveView.ColocatedHook} name=".OpenOnInvalid">
+      export default {
+        mounted() {
+          this.el.addEventListener("invalid", () => { this.el.open = true }, true)
+        }
+      }
+    </script>
     """
   end
 end
