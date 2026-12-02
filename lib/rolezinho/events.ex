@@ -97,25 +97,6 @@ defmodule Rolezinho.Events do
     Repo.preload(open ++ extra_mine, :group)
   end
 
-  @doc """
-  Lists the events a signed-in user can bundle into a multi-share message:
-  everything they created that isn't `:done`, hidden and grouped ones
-  included — the owner picks what goes out. Ordered like the home page.
-
-  `nil` in and you get `[]`.
-  """
-  @spec list_shareable_for(integer() | nil) :: [Event.t()]
-  def list_shareable_for(nil), do: []
-
-  def list_shareable_for(user_id) when is_integer(user_id) do
-    from(e in Event,
-      where: e.created_by_user_id == ^user_id and e.status != :done,
-      order_by: [asc_nulls_last: e.starts_at, asc: e.title],
-      preload: :group
-    )
-    |> Repo.all()
-  end
-
   # `main_list` / `wait_list` are `{:array, :map}` — `jsonb[]` in Postgres.
   # `unnest()` turns the array into rows of jsonb, then `->>` reads the
   # user_id string from each attendee's map. Rows with a nil user_id compare
