@@ -116,7 +116,7 @@ defmodule RolezinhoWeb.HomeLive do
     )
     |> assign(:groups, Groups.list_public())
     |> apply_filter()
-    |> load_shareable(with_membership)
+    |> load_shareable(listed, membership)
   end
 
   # Shareable = every rolê the viewer has a part in (organizing, on a list,
@@ -124,11 +124,10 @@ defmodule RolezinhoWeb.HomeLive do
   # this viewer can't open never gets its title into the share sheet.
   # Everything starts selected; on a live refresh the existing selection is
   # kept, minus events that stopped being shareable, plus new ones.
-  defp load_shareable(socket, with_membership) do
+  defp load_shareable(socket, listed, membership) do
     shareable =
-      with_membership
-      |> Enum.reject(fn {_event, member} -> is_nil(member) end)
-      |> Enum.map(fn {event, _member} -> event end)
+      listed
+      |> Enum.reject(&is_nil(membership[&1.id]))
       |> Enum.sort_by(&share_order/1)
 
     ids = MapSet.new(shareable, & &1.id)
