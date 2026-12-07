@@ -53,6 +53,7 @@ defmodule RolezinhoWeb.Router do
         {RolezinhoWeb.Plugs.User, :fetch}
       ] do
       live "/", HomeLive, :index
+      live "/novidades", ChangelogLive, :index
       live "/me", SettingsLive, :show
       live "/me/chaves", ApiKeysLive, :index
       live "/me/chaves/nova", ApiKeysLive, :new
