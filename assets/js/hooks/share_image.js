@@ -1,4 +1,5 @@
 import { drawEventShareImage } from "./event_share_image"
+import { PALETTE, WIDTH, PAD, loadFonts, font, ellipsize, paintBackground } from "./share_canvas"
 
 // Draws a share image onto a <canvas> and shares or downloads it.
 //
@@ -12,31 +13,9 @@ import { drawEventShareImage } from "./event_share_image"
 // It renders a <canvas> child (preview) and listens for clicks on buttons with
 // `data-share-image-action="share" | "download"` anywhere in the document whose
 // `data-target` points at the hook element's id.
-//
-// The image is always in the light theme, whatever the app's current theme:
-// a shared post should look the same for everyone. Canvas can't read Tailwind
-// classes, and in dark mode the CSS variables resolve to the dark values, so
-// the light palette is mirrored below.
-// Paired source: the `colors` frontmatter in DESIGN.md (light theme).
-export const PALETTE = {
-  bg: "oklch(93.02% 0.0137 78.26)", // canvas
-  card: "oklch(97.56% 0.0085 67.73)", // surface
-  ink: "oklch(18.76% 0.0085 84.57)", // ink
-  muted: "oklch(51.5% 0.0072 84.57)", // muted
-  hairline: "oklch(83.05% 0.0193 75.3)", // hairline
-  accent: "oklch(69.81% 0.1771 48.76)", // accent
-  accentInk: "oklch(60.1% 0.1558 47.88)", // accent-ink
-  accentContent: "oklch(100% 0 0)", // accent-content
-  tint: "oklch(95.26% 0.0272 63.96)", // tint
-  shadow: "oklch(18.76% 0.0085 84.57 / 0.10)",
-  glow: "oklch(69.81% 0.1771 48.76 / 0.22)",
-  glowEnd: "oklch(69.81% 0.1771 48.76 / 0)",
-}
 
-export const WIDTH = 1080
 // 4:5 (feed post) when the list fits; 9:16 (story) when it doesn't.
 const HEIGHTS = [1350, 1920]
-export const PAD = 80
 const LIST_TOP = PAD + 320
 const FOOTER_H = 120
 const HEART = "M12 21s-7.5-4.6-10-9.3C.3 8.4 2 4 6.2 4c2.4 0 3.9 1.4 5.8 3.5C13.9 5.4 15.4 4 17.8 4 22 4 23.7 8.4 22 11.7 19.5 16.4 12 21 12 21z"
@@ -51,19 +30,6 @@ export async function loadLogo() {
     if (d) logoPath = new Path2D(d)
   } catch (_) { }
   return logoPath
-}
-
-export async function loadFonts() {
-  await Promise.all(["400", "600", "700", "800"].map(w => document.fonts.load(`${w} 40px Inter`)))
-}
-
-export const font = (weight, px) => `${weight} ${Math.round(px)}px Inter, ui-sans-serif, system-ui, sans-serif`
-
-export function ellipsize(ctx, text, maxWidth) {
-  if (ctx.measureText(text).width <= maxWidth) return text
-  let cut = text
-  while (cut.length > 1 && ctx.measureText(cut + "…").width > maxWidth) cut = cut.slice(0, -1)
-  return cut.trimEnd() + "…"
 }
 
 export function pill(ctx, x, y, w, h) {
@@ -326,16 +292,6 @@ export async function drawShareImage(canvas, days, host) {
   drawHeader(ctx, host, logo)
   drawDays(ctx, height, layout)
   drawFooter(ctx, host, height)
-}
-
-export function paintBackground(ctx, height) {
-  ctx.fillStyle = PALETTE.bg
-  ctx.fillRect(0, 0, WIDTH, height)
-  const glow = ctx.createRadialGradient(WIDTH - 60, 40, 0, WIDTH - 60, 40, 520)
-  glow.addColorStop(0, PALETTE.glow)
-  glow.addColorStop(1, PALETTE.glowEnd)
-  ctx.fillStyle = glow
-  ctx.fillRect(0, 0, WIDTH, height)
 }
 
 // Each kind reads its own JSON from `data-image` and names its file.

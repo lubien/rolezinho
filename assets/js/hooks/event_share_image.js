@@ -4,7 +4,7 @@
 // The data comes from `Rolezinho.EventShare.to_image/1`, which already caps
 // the boards (24 + 6) and builds the closing "E mais ..." line. Like the
 // multi-share image, it is always drawn in the light theme.
-import { PALETTE, WIDTH, PAD, loadFonts, font, ellipsize, paintBackground } from "./share_image"
+import { PALETTE, WIDTH, PAD, loadFonts, font, ellipsize, paintBackground } from "./share_canvas"
 
 // 4:5 (feed post) when the board fits; 9:16 (story) when it doesn't.
 const HEIGHTS = [1350, 1920]
