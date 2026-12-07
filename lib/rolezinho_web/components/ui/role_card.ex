@@ -65,101 +65,109 @@ defmodule RolezinhoWeb.Components.UI.RoleCard do
   attr :group_name, :string, default: nil
   attr :class, :any, default: nil
 
+  # A control that sits in the card's top-right corner, outside the link:
+  # a button nested inside an `<a>` is invalid HTML and taps would hit both.
+  slot :action
+
   def role_card(assigns) do
     ~H"""
-    <.link
-      navigate={@navigate}
-      class={[
-        "block rounded-card bg-base-100 p-4 shadow-card",
-        if(@member, do: "border-2 border-info", else: "border border-hairline"),
-        "transition-transform active:scale-[.99]",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-        @class
-      ]}
-    >
-      <div
-        :if={@category || @status || @hidden? || @member || @group_name}
-        class="flex items-center gap-2"
+    <div class={["relative", @class]}>
+      <.link
+        navigate={@navigate}
+        class={[
+          "block rounded-card bg-base-100 p-4 shadow-card",
+          if(@member, do: "border-2 border-info", else: "border border-hairline"),
+          "transition-transform active:scale-[.99]",
+          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        ]}
       >
-        <span
-          :if={@category}
-          class={[
-            "grid size-6 shrink-0 place-items-center rounded-lg text-[11px] font-bold",
-            if(@member,
-              do: "bg-info text-info-content",
-              else: "bg-accent text-accent-content"
-            )
-          ]}
-          aria-hidden="true"
+        <div
+          :if={@category || @status || @hidden? || @member || @group_name}
+          class={["flex items-center gap-2", @action != [] && "pr-10"]}
         >
-          {@category_initial || String.first(@category)}
-        </span>
-        <span
-          :if={@category}
-          class="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wide text-muted"
-        >
-          {@category}
-        </span>
-        <span
-          :if={@group_name}
-          class="inline-flex min-w-0 items-center gap-1 rounded-row bg-ink/[0.06] px-2 py-1 text-[10px] font-bold text-ink"
-        >
-          <.icon name="tabler-users-group" class="size-3.5 shrink-0" />
-          <span class="truncate">{@group_name}</span>
-        </span>
-        <span
-          :if={@hidden?}
-          class="ml-auto inline-flex shrink-0 items-center text-warning"
-          title="Oculto: não aparece na home pública"
-        >
-          <.icon name="tabler-eye-off" class="size-4" />
-          <span class="sr-only">Oculto</span>
-        </span>
-        <.status_pill
-          :if={@member}
-          tone={member_tone(@member)}
-          class={[not @hidden? && "ml-auto"]}
-        >
-          {member_label(@member)}
-        </.status_pill>
-        <.status_pill
-          :if={@status && !@member}
-          tone={@status}
-          class={[not @hidden? && "ml-auto"]}
-          title={@status_hint}
-        >
-          {@status_label || default_status_label(@status)}
-        </.status_pill>
-      </div>
+          <span
+            :if={@category}
+            class={[
+              "grid size-6 shrink-0 place-items-center rounded-lg text-[11px] font-bold",
+              if(@member,
+                do: "bg-info text-info-content",
+                else: "bg-accent text-accent-content"
+              )
+            ]}
+            aria-hidden="true"
+          >
+            {@category_initial || String.first(@category)}
+          </span>
+          <span
+            :if={@category}
+            class="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wide text-muted"
+          >
+            {@category}
+          </span>
+          <span
+            :if={@group_name}
+            class="inline-flex min-w-0 items-center gap-1 rounded-row bg-ink/[0.06] px-2 py-1 text-[10px] font-bold text-ink"
+          >
+            <.icon name="tabler-users-group" class="size-3.5 shrink-0" />
+            <span class="truncate">{@group_name}</span>
+          </span>
+          <span
+            :if={@hidden?}
+            class="ml-auto inline-flex shrink-0 items-center text-warning"
+            title="Oculto: não aparece na home pública"
+          >
+            <.icon name="tabler-eye-off" class="size-4" />
+            <span class="sr-only">Oculto</span>
+          </span>
+          <.status_pill
+            :if={@member}
+            tone={member_tone(@member)}
+            class={[not @hidden? && "ml-auto"]}
+          >
+            {member_label(@member)}
+          </.status_pill>
+          <.status_pill
+            :if={@status && !@member}
+            tone={@status}
+            class={[not @hidden? && "ml-auto"]}
+            title={@status_hint}
+          >
+            {@status_label || default_status_label(@status)}
+          </.status_pill>
+        </div>
 
-      <div class="mt-2 text-lg font-extrabold tracking-tight">{@title}</div>
-      <div :if={@when_text} class="mt-0.5 text-xs text-muted">{@when_text}</div>
+        <div class="mt-2 text-lg font-extrabold tracking-tight">{@title}</div>
+        <div :if={@when_text} class="mt-0.5 text-xs text-muted">{@when_text}</div>
 
-      <div :if={@names != [] || @filled} class="mt-3 flex items-center justify-between gap-2">
-        <.avatar_stack
-          :if={@names != []}
-          names={@names}
-          size="xs"
-          max={3}
-          ring_class="ring-base-100"
-          class="shrink-0"
-        />
-        <span
+        <div :if={@names != [] || @filled} class="mt-3 flex items-center justify-between gap-2">
+          <.avatar_stack
+            :if={@names != []}
+            names={@names}
+            size="xs"
+            max={3}
+            ring_class="ring-base-100"
+            class="shrink-0"
+          />
+          <span
+            :if={@filled && @capacity}
+            class="ml-auto shrink-0 whitespace-nowrap text-[11px] font-semibold text-muted"
+          >
+            {@filled}/{@capacity} confirmados
+          </span>
+        </div>
+
+        <.progress_bar
           :if={@filled && @capacity}
-          class="ml-auto shrink-0 whitespace-nowrap text-[11px] font-semibold text-muted"
-        >
-          {@filled}/{@capacity} confirmados
-        </span>
+          filled={@filled}
+          capacity={@capacity}
+          tone={if(@member, do: "info", else: "accent")}
+          class="mt-2.5"
+        />
+      </.link>
+      <div :if={@action != []} class="absolute right-1.5 top-1.5">
+        {render_slot(@action)}
       </div>
-
-      <.progress_bar
-        :if={@filled && @capacity}
-        filled={@filled}
-        capacity={@capacity}
-        tone={if(@member, do: "info", else: "accent")}
-        class="mt-2.5"
-      />
-    </.link>
+    </div>
     """
   end
 
