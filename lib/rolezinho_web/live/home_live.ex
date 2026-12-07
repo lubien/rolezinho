@@ -564,7 +564,7 @@ defmodule RolezinhoWeb.HomeLive do
           :if={@share_image?}
           id="multi-share-image"
           phx-hook="ShareImage"
-          data-days={Jason.encode!(@multi_share_image_days)}
+          data-image={Jason.encode!(@multi_share_image_days)}
           data-host={app_host()}
           class="mt-3"
         >

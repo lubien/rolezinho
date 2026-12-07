@@ -1,8 +1,13 @@
-// Draws the "Rolezinhos" share image onto a <canvas> and shares or downloads it.
+import { drawEventShareImage } from "./event_share_image"
+
+// Draws a share image onto a <canvas> and shares or downloads it.
 //
 // The element carrying the hook holds the data in attributes:
-//   data-days — JSON list of days from `Rolezinho.MultiShare.to_image_days/1`
-//   data-host — the app's host, printed under the title and in the footer
+//   data-kind  — "multi" (default) or "event"
+//   data-image — JSON: for "multi", the days from
+//                `Rolezinho.MultiShare.to_image_days/1`; for "event", the map
+//                from `Rolezinho.EventShare.to_image/1`
+//   data-host  — the app's host, printed in the image
 //
 // It renders a <canvas> child (preview) and listens for clicks on buttons with
 // `data-share-image-action="share" | "download"` anywhere in the document whose
@@ -13,7 +18,7 @@
 // classes, and in dark mode the CSS variables resolve to the dark values, so
 // the light palette is mirrored below.
 // Paired source: the `colors` frontmatter in DESIGN.md (light theme).
-const PALETTE = {
+export const PALETTE = {
   bg: "oklch(93.02% 0.0137 78.26)", // canvas
   card: "oklch(97.56% 0.0085 67.73)", // surface
   ink: "oklch(18.76% 0.0085 84.57)", // ink
@@ -28,17 +33,17 @@ const PALETTE = {
   glowEnd: "oklch(69.81% 0.1771 48.76 / 0)",
 }
 
-const WIDTH = 1080
+export const WIDTH = 1080
 // 4:5 (feed post) when the list fits; 9:16 (story) when it doesn't.
 const HEIGHTS = [1350, 1920]
-const PAD = 80
+export const PAD = 80
 const LIST_TOP = PAD + 320
 const FOOTER_H = 120
 const HEART = "M12 21s-7.5-4.6-10-9.3C.3 8.4 2 4 6.2 4c2.4 0 3.9 1.4 5.8 3.5C13.9 5.4 15.4 4 17.8 4 22 4 23.7 8.4 22 11.7 19.5 16.4 12 21 12 21z"
 
 let logoPath = null
 
-async function loadLogo() {
+export async function loadLogo() {
   if (logoPath) return logoPath
   try {
     const svg = await (await fetch("/images/logo.svg")).text()
@@ -48,20 +53,20 @@ async function loadLogo() {
   return logoPath
 }
 
-async function loadFonts() {
+export async function loadFonts() {
   await Promise.all(["400", "600", "700", "800"].map(w => document.fonts.load(`${w} 40px Inter`)))
 }
 
-const font = (weight, px) => `${weight} ${Math.round(px)}px Inter, ui-sans-serif, system-ui, sans-serif`
+export const font = (weight, px) => `${weight} ${Math.round(px)}px Inter, ui-sans-serif, system-ui, sans-serif`
 
-function ellipsize(ctx, text, maxWidth) {
+export function ellipsize(ctx, text, maxWidth) {
   if (ctx.measureText(text).width <= maxWidth) return text
   let cut = text
   while (cut.length > 1 && ctx.measureText(cut + "…").width > maxWidth) cut = cut.slice(0, -1)
   return cut.trimEnd() + "…"
 }
 
-function pill(ctx, x, y, w, h) {
+export function pill(ctx, x, y, w, h) {
   ctx.beginPath()
   ctx.roundRect(x, y, w, h, h / 2)
   ctx.fill()
@@ -272,7 +277,7 @@ function drawDays(ctx, height, { kind, scale, days, extra }) {
   }
 }
 
-function drawFooter(ctx, host, height) {
+export function drawFooter(ctx, host, height) {
   const size = 28
   const before = "Feito com "
   const after = " em "
@@ -316,6 +321,14 @@ export async function drawShareImage(canvas, days, host) {
   canvas.height = height
   const ctx = canvas.getContext("2d")
 
+  paintBackground(ctx, height)
+
+  drawHeader(ctx, host, logo)
+  drawDays(ctx, height, layout)
+  drawFooter(ctx, host, height)
+}
+
+export function paintBackground(ctx, height) {
   ctx.fillStyle = PALETTE.bg
   ctx.fillRect(0, 0, WIDTH, height)
   const glow = ctx.createRadialGradient(WIDTH - 60, 40, 0, WIDTH - 60, 40, 520)
@@ -323,17 +336,23 @@ export async function drawShareImage(canvas, days, host) {
   glow.addColorStop(1, PALETTE.glowEnd)
   ctx.fillStyle = glow
   ctx.fillRect(0, 0, WIDTH, height)
-
-  drawHeader(ctx, host, logo)
-  drawDays(ctx, height, layout)
-  drawFooter(ctx, host, height)
 }
 
-const FILENAME = "rolezinhos.png"
+// Each kind reads its own JSON from `data-image` and names its file.
+const KINDS = {
+  multi: {
+    filename: "rolezinhos.png",
+    draw: (canvas, data, host) => drawShareImage(canvas, data, host),
+  },
+  event: {
+    filename: data => `${data.slug || "rolezinho"}.png`,
+    draw: (canvas, data, host) => drawEventShareImage(canvas, data, host),
+  },
+}
 
-function toFile(canvas) {
+function toFile(canvas, filename) {
   return new Promise((resolve, reject) =>
-    canvas.toBlob(blob => blob ? resolve(new File([blob], FILENAME, { type: "image/png" })) : reject(), "image/png"))
+    canvas.toBlob(blob => blob ? resolve(new File([blob], filename, { type: "image/png" })) : reject(), "image/png"))
 }
 
 // The link is attached inside `container` (the hook element, within the
@@ -343,7 +362,7 @@ function download(file, container) {
   const url = URL.createObjectURL(file)
   const link = document.createElement("a")
   link.href = url
-  link.download = FILENAME
+  link.download = file.name
   link.hidden = true
   container.appendChild(link)
   link.click()
@@ -371,13 +390,15 @@ export const ShareImage = {
   },
 
   render() {
-    const days = JSON.parse(this.el.dataset.days || "[]")
-    this.drawing = drawShareImage(this.canvas, days, this.el.dataset.host || "")
+    const kind = KINDS[this.el.dataset.kind || "multi"]
+    const data = JSON.parse(this.el.dataset.image || "null")
+    this.filename = typeof kind.filename === "function" ? kind.filename(data) : kind.filename
+    this.drawing = kind.draw(this.canvas, data, this.el.dataset.host || "")
   },
 
   async act(action) {
     await this.drawing
-    const file = await toFile(this.canvas)
+    const file = await toFile(this.canvas, this.filename)
     if (action === "share" && navigator.canShare?.({ files: [file] })) {
       try { await navigator.share({ files: [file] }) } catch (_) { }
     } else {
