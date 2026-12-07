@@ -19,6 +19,7 @@ defmodule RolezinhoWeb.EventLive do
   alias Rolezinho.Pix
   alias RolezinhoWeb.Components.UI.BottomSheet
   alias RolezinhoWeb.Markdown
+  alias RolezinhoWeb.OgImage
   alias RolezinhoWeb.Plugs.Participant
 
   @impl true
@@ -200,6 +201,7 @@ defmodule RolezinhoWeb.EventLive do
     |> assign(:password_protected?, Event.password_protected?(event))
     |> assign(:has_location?, is_binary(meta.local) and meta.local != "")
     |> assign(:page_title, page_title_for(event))
+    |> assign(:og, og_for(event, url))
     |> assign(:group_crumb, group_crumb)
     |> reset_share_toggle_if_disallowed()
     |> assign_shareable_text()
@@ -794,6 +796,21 @@ defmodule RolezinhoWeb.EventLive do
     socket
     |> assign(:share_image?, image?)
     |> assign(:share_image, if(image?, do: EventShare.to_image(socket.assigns.event)))
+  end
+
+  # Only what an anonymous visitor may see (same rule as the image itself).
+  defp og_for(%Event{} = event, url) do
+    {image_width, image_height} = OgImage.dimensions()
+    title = String.trim(event.title || "")
+
+    %{
+      title: if(title == "", do: "Rolezinho", else: title),
+      description: OgImage.description(event),
+      url: url,
+      image: OgImage.url(event),
+      image_width: image_width,
+      image_height: image_height
+    }
   end
 
   # Page title patterns:

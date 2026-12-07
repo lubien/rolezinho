@@ -12,9 +12,14 @@ defmodule RolezinhoWeb.HomeLive do
 
   The category filter only appears once there is enough to filter — a row of
   chips above three cards is furniture, not navigation.
+
+  A signed-in viewer can collapse their own rolês into an "ocultos" section
+  at the bottom. Cosmetic only: a hidden rolê is still theirs, still
+  shareable, just out of the way and unchecked by default in Multi share.
   """
   use RolezinhoWeb, :live_view
 
+  alias Rolezinho.Accounts
   alias Rolezinho.Event
   alias Rolezinho.Events
   alias Rolezinho.Group
@@ -38,6 +43,7 @@ defmodule RolezinhoWeb.HomeLive do
      |> assign(:share_selected, nil)
      |> assign(:share_password?, false)
      |> assign(:share_image?, false)
+     |> assign(:show_hidden?, false)
      |> load_events()}
   end
 
@@ -66,6 +72,24 @@ defmodule RolezinhoWeb.HomeLive do
     {:noreply, socket |> assign(:share_selected, selected) |> assign_multi_share_text()}
   end
 
+  # Same trust rule as the share toggle: only a rolê the signed-in viewer
+  # has a part in can be hidden or brought back.
+  def handle_event("toggle_home_hidden", %{"id" => id}, socket) do
+    %{current_user_id: user_id, events: events, membership: membership} = socket.assigns
+
+    with true <- is_integer(user_id),
+         {id, ""} <- Integer.parse(id),
+         true <- Enum.any?(events, &(&1.id == id and not is_nil(membership[&1.id]))) do
+      {:noreply, toggle_home_hidden(socket, user_id, id)}
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("toggle_show_hidden", _params, socket) do
+    {:noreply, assign(socket, :show_hidden?, not socket.assigns.show_hidden?)}
+  end
+
   def handle_event("multi_share_toggle_password", _params, socket) do
     {:noreply,
      socket
@@ -78,6 +102,27 @@ defmodule RolezinhoWeb.HomeLive do
      socket
      |> assign(:share_image?, not socket.assigns.share_image?)
      |> assign_multi_share_text()}
+  end
+
+  # Hiding unticks the rolê in the share sheet and bringing it back ticks
+  # it, so the sheet's default always matches what the home shows.
+  defp toggle_home_hidden(socket, user_id, id) do
+    %{hidden_ids: hidden, share_selected: selected} = socket.assigns
+
+    {hidden, selected} =
+      if MapSet.member?(hidden, id) do
+        :ok = Accounts.unhide_home_event(user_id, id)
+        {MapSet.delete(hidden, id), MapSet.put(selected, id)}
+      else
+        {:ok, _} = Accounts.hide_home_event(user_id, id)
+        {MapSet.put(hidden, id), MapSet.delete(selected, id)}
+      end
+
+    socket
+    |> assign(:hidden_ids, hidden)
+    |> assign(:share_selected, selected)
+    |> apply_filter()
+    |> assign_multi_share_text()
   end
 
   defp load_events(socket) do
@@ -102,6 +147,7 @@ defmodule RolezinhoWeb.HomeLive do
     socket
     |> assign(:events, listed)
     |> assign(:membership, membership)
+    |> assign(:hidden_ids, Accounts.list_home_hidden_event_ids(user_id))
     # Groups holding a rolê the viewer is part of get the same blue as those
     # rolês' cards. Built from the already-gated list, so a locked group never
     # gains a marker.
@@ -122,8 +168,9 @@ defmodule RolezinhoWeb.HomeLive do
   # Shareable = every rolê the viewer has a part in (organizing, on a list,
   # owing). Built from the already-gated listing, so an event inside a group
   # this viewer can't open never gets its title into the share sheet.
-  # Everything starts selected; on a live refresh the existing selection is
-  # kept, minus events that stopped being shareable, plus new ones.
+  # Everything not hidden from the home starts selected; on a live refresh
+  # the existing selection is kept, minus events that stopped being
+  # shareable, plus new ones that are not hidden.
   defp load_shareable(socket, listed, membership) do
     shareable =
       listed
@@ -133,7 +180,12 @@ defmodule RolezinhoWeb.HomeLive do
     ids = MapSet.new(shareable, & &1.id)
 
     selected =
-      merge_selection(socket.assigns.share_selected, socket.assigns.shareable_events, ids)
+      merge_selection(
+        socket.assigns.share_selected,
+        socket.assigns.shareable_events,
+        ids,
+        socket.assigns.hidden_ids
+      )
 
     socket
     |> assign(:shareable_events, shareable)
@@ -148,10 +200,14 @@ defmodule RolezinhoWeb.HomeLive do
   defp share_order(%Event{starts_at: starts_at, title: title}),
     do: {0, DateTime.to_unix(starts_at), title}
 
-  defp merge_selection(nil, _previous, ids), do: ids
+  defp merge_selection(nil, _previous, ids, hidden), do: MapSet.difference(ids, hidden)
 
-  defp merge_selection(selected, previous, ids) do
-    new_ids = MapSet.difference(ids, MapSet.new(previous, & &1.id))
+  defp merge_selection(selected, previous, ids, hidden) do
+    new_ids =
+      ids
+      |> MapSet.difference(MapSet.new(previous, & &1.id))
+      |> MapSet.difference(hidden)
+
     selected |> MapSet.intersection(ids) |> MapSet.union(new_ids)
   end
 
@@ -212,12 +268,20 @@ defmodule RolezinhoWeb.HomeLive do
   defp public?(%Event{} = event),
     do: event.status in Event.open_statuses() and not event.hidden and is_nil(event.group_id)
 
+  # A hidden id only counts while the viewer still has a part in the rolê:
+  # a stale row (left the list, lost the token) never hides a public card.
   defp apply_filter(socket) do
-    events = socket.assigns.events
+    %{events: events, membership: membership, hidden_ids: hidden} = socket.assigns
+
+    {hidden_events, visible} =
+      events
+      |> filter(socket.assigns.category)
+      |> Enum.split_with(&(MapSet.member?(hidden, &1.id) and not is_nil(membership[&1.id])))
 
     socket
     |> assign(:categories, categories(events))
-    |> assign(:visible, filter(events, socket.assigns.category))
+    |> assign(:visible, visible)
+    |> assign(:hidden_visible, hidden_events)
   end
 
   defp filter(events, "all"), do: events
@@ -379,7 +443,7 @@ defmodule RolezinhoWeb.HomeLive do
         </.filter_chips>
 
         <.empty_state
-          :if={@visible == [] and @groups == []}
+          :if={@visible == [] and @hidden_visible == [] and @groups == []}
           icon="tabler-diamond"
           title={empty_title(@category)}
           class="mt-6"
@@ -389,25 +453,54 @@ defmodule RolezinhoWeb.HomeLive do
 
         <ul
           :if={@visible != []}
+          id="event-list"
           class="mt-4 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3"
         >
-          <li :for={event <- @visible}>
-            <.role_card
-              title={event.title}
-              when_text={when_text(event)}
-              category={event.category}
-              status={status_for(event)}
-              status_hint={status_hint(event)}
-              hidden?={event.hidden}
-              filled={filled_count(event)}
-              capacity={event.main_capacity}
-              names={attendee_names(event)}
+          <li :for={event <- @visible} id={"home-event-#{event.id}"}>
+            <.home_card
+              event={event}
               member={@membership[event.id]}
-              group_name={event.group && event.group.name}
-              navigate={~p"/r/#{event.slug}"}
+              can_hide?={not is_nil(@current_user_id)}
+              hidden?={false}
             />
           </li>
         </ul>
+
+        <section :if={@hidden_visible != []} id="home-hidden" class="mt-6">
+          <button
+            id="home-hidden-toggle"
+            type="button"
+            phx-click="toggle_show_hidden"
+            aria-expanded={to_string(@show_hidden?)}
+            aria-controls="hidden-event-list"
+            class="flex min-h-11 w-full items-center gap-3 rounded-row text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <span class="h-px flex-1 bg-hairline" aria-hidden="true"></span>
+            <span class="inline-flex shrink-0 items-center gap-1 text-xs font-semibold">
+              {hidden_label(length(@hidden_visible))}
+              <.icon
+                name={if(@show_hidden?, do: "tabler-chevron-up", else: "tabler-chevron-down")}
+                class="size-3.5"
+              />
+            </span>
+            <span class="h-px flex-1 bg-hairline" aria-hidden="true"></span>
+          </button>
+
+          <ul
+            :if={@show_hidden?}
+            id="hidden-event-list"
+            class="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3"
+          >
+            <li :for={event <- @hidden_visible} id={"home-hidden-event-#{event.id}"}>
+              <.home_card
+                event={event}
+                member={@membership[event.id]}
+                can_hide?={not is_nil(@current_user_id)}
+                hidden?={true}
+              />
+            </li>
+          </ul>
+        </section>
       </div>
 
       <.bottom_sheet
@@ -589,6 +682,45 @@ defmodule RolezinhoWeb.HomeLive do
     </Layouts.app>
     """
   end
+
+  attr :event, Event, required: true
+  attr :member, :atom, default: nil
+  attr :can_hide?, :boolean, required: true
+  attr :hidden?, :boolean, required: true
+
+  # Only members get the hide control, and only when signed in: the choice
+  # is stored per account (anonymous viewers have nowhere to keep it).
+  defp home_card(assigns) do
+    ~H"""
+    <.role_card
+      title={@event.title}
+      when_text={when_text(@event)}
+      category={@event.category}
+      status={status_for(@event)}
+      status_hint={status_hint(@event)}
+      hidden?={@event.hidden}
+      filled={filled_count(@event)}
+      capacity={@event.main_capacity}
+      names={attendee_names(@event)}
+      member={@member}
+      group_name={@event.group && @event.group.name}
+      navigate={~p"/r/#{@event.slug}"}
+    >
+      <:action :if={@can_hide? and not is_nil(@member)}>
+        <.icon_button
+          id={"home-hide-btn-#{@event.id}"}
+          name={if(@hidden?, do: "tabler-eye", else: "tabler-eye-off")}
+          label={if(@hidden?, do: "Mostrar na home", else: "Ocultar da home")}
+          phx-click="toggle_home_hidden"
+          phx-value-id={@event.id}
+        />
+      </:action>
+    </.role_card>
+    """
+  end
+
+  defp hidden_label(1), do: "E mais 1 rolezinho oculto"
+  defp hidden_label(count), do: "E mais #{count} rolezinhos ocultos"
 
   defp empty_title("all"), do: "Nenhum rolê por aqui"
   defp empty_title(_), do: "Nada nessa categoria"

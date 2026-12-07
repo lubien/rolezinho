@@ -15,6 +15,14 @@ be useful without rereading the session.
 
 ## Discoveries
 
+- 2026-12-07: **Routes fetched by crawlers must stay out of the `:browser`
+  pipeline.** Its `accepts ["html"]` answers 406 to `Accept: image/*`, which is
+  what link-preview bots send for `og:image`. `/r/:slug/og.png` lives in its own
+  pipeline-less scope; it also must not read the session, since chat apps cache
+  the image publicly. Related: `resvg` pins `rustler_precompiled ~> 0.8.1`, so
+  that lock stays on 0.8.x (mdex_native accepts `~> 0.8`) — bumping it breaks
+  dependency resolution.
+
 - 2026-11-30: **Query params on `/auth/github` do not survive the OAuth round
   trip.** GitHub calls back with only `code` and `state`; Ueberauth forwards
   extra params only when `callback_params` is configured, and it isn't here. So

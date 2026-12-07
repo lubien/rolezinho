@@ -155,7 +155,7 @@ defmodule RolezinhoWeb.HomeMembershipTest do
       view
       |> render()
       |> LazyHTML.from_fragment()
-      |> LazyHTML.query("li > a[href^='/r/hm-']")
+      |> LazyHTML.query("li a[href^='/r/hm-']")
       |> LazyHTML.attribute("href")
 
     assert slugs == ["/r/hm-alfa", "/r/hm-zeta", "/r/hm-loose"]
