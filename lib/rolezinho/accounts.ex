@@ -24,6 +24,7 @@ defmodule Rolezinho.Accounts do
   alias Ecto.Changeset
   alias Ecto.Multi
   alias Rolezinho.Accounts.ApiKey
+  alias Rolezinho.Accounts.HomeHiddenEvent
   alias Rolezinho.Accounts.PasswordResetToken
   alias Rolezinho.Accounts.User
   alias Rolezinho.Accounts.UserNotifier
@@ -660,6 +661,52 @@ defmodule Rolezinho.Accounts do
           {:error, :not_found}
       end
     end
+  end
+
+  # ---------- Home hidden events ----------
+
+  @doc """
+  Collapses `event_id` into the "ocultos" section of `user_id`'s home page,
+  idempotently. Cosmetic: nothing about the event changes.
+
+  The caller decides whether the user may hide the event (the home only
+  lets members hide their own rolês); this only records the choice.
+  """
+  @spec hide_home_event(integer(), integer()) ::
+          {:ok, HomeHiddenEvent.t()} | {:error, Ecto.Changeset.t()}
+  def hide_home_event(user_id, event_id) when is_integer(user_id) and is_integer(event_id) do
+    %HomeHiddenEvent{}
+    |> HomeHiddenEvent.changeset(%{user_id: user_id, event_id: event_id})
+    |> Repo.insert(
+      on_conflict: :nothing,
+      conflict_target: [:user_id, :event_id],
+      returning: false
+    )
+  end
+
+  @doc """
+  Moves `event_id` back to `user_id`'s main home listing. A no-op when it
+  was not hidden.
+  """
+  @spec unhide_home_event(integer(), integer()) :: :ok
+  def unhide_home_event(user_id, event_id) when is_integer(user_id) and is_integer(event_id) do
+    from(h in HomeHiddenEvent, where: h.user_id == ^user_id and h.event_id == ^event_id)
+    |> Repo.delete_all()
+
+    :ok
+  end
+
+  @doc """
+  Returns the ids of the events `user_id` hid from their home page. Empty
+  for anonymous viewers, who cannot hide anything.
+  """
+  @spec list_home_hidden_event_ids(integer() | nil) :: MapSet.t(integer())
+  def list_home_hidden_event_ids(nil), do: MapSet.new()
+
+  def list_home_hidden_event_ids(user_id) when is_integer(user_id) do
+    from(h in HomeHiddenEvent, where: h.user_id == ^user_id, select: h.event_id)
+    |> Repo.all()
+    |> MapSet.new()
   end
 
   # Case-insensitive lookup on `github_login`. Two GitHub users cannot share
