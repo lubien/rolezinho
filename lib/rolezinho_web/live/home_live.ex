@@ -501,6 +501,34 @@ defmodule RolezinhoWeb.HomeLive do
             </li>
           </ul>
         </section>
+
+        <footer
+          id="home-footer"
+          class="mt-10 flex flex-wrap items-center justify-center gap-x-4 border-t border-hairline pt-4 text-[13px] text-muted"
+        >
+          <a
+            id="footer-repo"
+            href="https://github.com/lubien/rolezinho"
+            target="_blank"
+            rel="noopener"
+            class="inline-flex items-center gap-1.5 py-3 hover:text-ink"
+          >
+            <.icon name="tabler-brand-github" class="size-4" /> Código no GitHub
+          </a>
+          <span>
+            Feito por
+            <a
+              id="footer-author"
+              href="https://lubien.dev"
+              target="_blank"
+              rel="noopener"
+              class="py-3 font-semibold hover:text-ink"
+            >lubien</a>
+          </span>
+          <.link id="footer-changelog" navigate={~p"/novidades"} class="py-3 hover:text-ink">
+            Novidades
+          </.link>
+        </footer>
       </div>
 
       <.bottom_sheet
