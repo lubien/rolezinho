@@ -77,6 +77,9 @@ defmodule Rolezinho.MixProject do
       {:web_push_elixir, "~> 0.8.0"},
       {:mdex, "~> 0.14"},
       {:eqrcode, "~> 0.1"},
+      # Renders the Open Graph preview card (SVG -> PNG) for link previews in
+      # WhatsApp/Telegram, which do not accept SVG images.
+      {:resvg, "~> 0.6.0"},
       # Auth: creation surfaces require GitHub sign-in per ADR-0002. Ueberauth
       # is the canonical Elixir OAuth wrapper; the GitHub strategy is the
       # single provider we support and gates only `/criar` and `/g/criar`.
