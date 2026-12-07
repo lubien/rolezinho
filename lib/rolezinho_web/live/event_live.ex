@@ -13,6 +13,7 @@ defmodule RolezinhoWeb.EventLive do
   alias Rolezinho.Event.Policy
   alias Rolezinho.Event.Settlement
   alias Rolezinho.Events
+  alias Rolezinho.EventShare
   alias Rolezinho.Group
   alias Rolezinho.Groups
   alias Rolezinho.Pix
@@ -36,6 +37,7 @@ defmodule RolezinhoWeb.EventLive do
       {:ok,
        socket
        |> assign(:show_password_in_share?, false)
+       |> assign(:share_image?, false)
        |> assign_event(event)
        |> assign(:new_main_name, "")
        |> assign(:new_wait_name, "")
@@ -201,6 +203,7 @@ defmodule RolezinhoWeb.EventLive do
     |> assign(:group_crumb, group_crumb)
     |> reset_share_toggle_if_disallowed()
     |> assign_shareable_text()
+    |> assign_share_image()
   end
 
   # Returns `{slug, name}` for the event's group, or `nil` when the event
@@ -783,6 +786,16 @@ defmodule RolezinhoWeb.EventLive do
     assign(socket, :shareable_text, text)
   end
 
+  # The image carries names, so it is offered only to someone who can already
+  # see the list; locking again (or a password appearing) turns it back off.
+  defp assign_share_image(socket) do
+    image? = socket.assigns.share_image? and socket.assigns.unlocked?
+
+    socket
+    |> assign(:share_image?, image?)
+    |> assign(:share_image, if(image?, do: EventShare.to_image(socket.assigns.event)))
+  end
+
   # Page title patterns:
   #
   #   "Vôlei 7/18 (3 na reserva)"      - general case
@@ -1143,6 +1156,17 @@ defmodule RolezinhoWeb.EventLive do
     else
       # Silently drop unauthorized toggles so a crafted socket message can't
       # even leak that the flag exists on this session.
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("toggle_share_image", _params, socket) do
+    if socket.assigns.unlocked? do
+      {:noreply,
+       socket
+       |> assign(:share_image?, not socket.assigns.share_image?)
+       |> assign_share_image()}
+    else
       {:noreply, socket}
     end
   end
@@ -1794,7 +1818,21 @@ defmodule RolezinhoWeb.EventLive do
            unseen gets pasted once and never again. -->
       <.bottom_sheet id="share-sheet" title="Mandar no grupo">
         <label
-          :if={@password_protected? and @unlocked?}
+          :if={@unlocked?}
+          class="mb-2 flex items-center gap-2.5 rounded-row bg-tint px-3 py-2.5"
+        >
+          <input
+            id="share-image-toggle"
+            type="checkbox"
+            class={checkbox_class()}
+            phx-click="toggle_share_image"
+            checked={@share_image?}
+          />
+          <span class="text-xs font-semibold">Gerar imagem</span>
+        </label>
+
+        <label
+          :if={@password_protected? and @unlocked? and not @share_image?}
           class="mb-3 flex items-center gap-2.5 rounded-row bg-tint px-3 py-2.5"
         >
           <input
@@ -1807,9 +1845,50 @@ defmodule RolezinhoWeb.EventLive do
           <span class="text-xs font-semibold">Incluir a senha no texto</span>
         </label>
 
-        <.share_preview text={@shareable_text} />
+        <.share_preview :if={not @share_image?} text={@shareable_text} />
 
-        <:actions>
+        <%!-- The image never carries the password, and on a protected event
+             it drops the place and keeps only first names: a posted image
+             travels beyond the people the password is for. --%>
+        <div
+          :if={@share_image?}
+          id="share-image"
+          phx-hook="ShareImage"
+          data-kind="event"
+          data-image={Jason.encode!(@share_image)}
+          data-host={URI.parse(@event_url).host}
+        >
+          <canvas
+            id="share-image-canvas"
+            phx-update="ignore"
+            role="img"
+            aria-label="Prévia da imagem do rolê"
+            class="mx-auto block h-auto max-h-[28rem] w-auto max-w-full rounded-cta border border-ink/8 bg-canvas"
+          />
+        </div>
+
+        <:actions :if={@share_image?}>
+          <button
+            id="share-image-download-btn"
+            type="button"
+            data-share-image-action="download"
+            data-target="share-image"
+            class="flex-1 rounded-row bg-ink/[0.06] py-3 text-xs font-bold text-ink"
+          >
+            Baixar
+          </button>
+          <button
+            id="share-image-share-btn"
+            type="button"
+            data-share-image-action="share"
+            data-target="share-image"
+            class="flex-1 rounded-row bg-ink py-3 text-xs font-bold text-ink-content"
+          >
+            Compartilhar
+          </button>
+        </:actions>
+
+        <:actions :if={not @share_image?}>
           <button
             id="copy-btn"
             type="button"

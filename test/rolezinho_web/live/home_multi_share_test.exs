@@ -224,7 +224,7 @@ defmodule RolezinhoWeb.HomeMultiShareTest do
     |> element("#multi-share-image")
     |> render()
     |> LazyHTML.from_fragment()
-    |> LazyHTML.attribute("data-days")
+    |> LazyHTML.attribute("data-image")
     |> List.first()
     |> Jason.decode!()
   end
