@@ -15,6 +15,18 @@ be useful without rereading the session.
 
 ## Discoveries
 
+- 2026-12-13: **Req can connect to a pinned IP and still verify TLS against
+  the hostname.** Put the resolved IP in the URL and pass
+  `connect_options: [hostname: host]` (Mint's `:hostname` drives SNI, the
+  certificate check, and the `Host` header); set `inet6: true` for an IPv6
+  address. `Rolezinho.Webhooks.HTTPClient` relies on this so the SSRF check
+  and the connection use the same resolution. A wrong-host certificate comes
+  back as `{:bad_certificate, _}`, not `{:tls_alert, _}`.
+- 2026-12-13: **`JS.push(..., value: %{id: 1})` sends an integer;
+  `phx-value-id={1}` sends a string.** A handler reached by both must accept
+  both, and reject anything else as a forged message, or a click crashes the
+  LiveView (`EventWebhooksLive.parse_id/1`).
+
 - 2026-12-07: **Routes fetched by crawlers must stay out of the `:browser`
   pipeline.** Its `accepts ["html"]` answers 406 to `Accept: image/*`, which is
   what link-preview bots send for `og:image`. `/r/:slug/og.png` lives in its own

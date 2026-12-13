@@ -111,11 +111,15 @@ config :phoenix, :json_library, Jason
 # piling up in `oban_jobs`.
 config :rolezinho, Oban,
   repo: Rolezinho.Repo,
-  queues: [push: 10],
+  queues: [push: 10, webhooks: 10],
   plugins: [{Oban.Plugins.Pruner, max_age: 60 * 60 * 24 * 7}]
 
 # Which `Rolezinho.Notifications.Pusher` delivers push messages. Tests swap in
 # an in-memory one.
 config :rolezinho, :pusher, Rolezinho.Notifications.WebPush
+
+# Which `Rolezinho.Webhooks.Client` sends webhook deliveries. Tests swap in an
+# in-memory one.
+config :rolezinho, :webhook_client, Rolezinho.Webhooks.HTTPClient
 
 import_config "#{config_env()}.exs"

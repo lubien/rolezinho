@@ -695,6 +695,19 @@ defmodule RolezinhoWeb.EventEditLive do
         <.icon name="tabler-chevron-right" class="size-4 shrink-0 text-ink/30" />
       </.link>
 
+      <.link
+        :if={Rolezinho.Webhooks.owner?(@current_user, @event)}
+        id="event-webhooks-link"
+        navigate={~p"/admin/r/#{@event.slug}/webhooks"}
+        class="mb-3 flex items-center gap-2.5 rounded-card border border-hairline bg-base-100 p-4 shadow-card"
+      >
+        <div class="min-w-0 flex-1">
+          <div class="text-[13px] font-bold">Webhooks</div>
+          <div class="mt-0.5 text-[11px] text-muted">Avisar outro sistema quando o rolê mudar</div>
+        </div>
+        <.icon name="tabler-chevron-right" class="size-4 shrink-0 text-ink/30" />
+      </.link>
+
       <section class="rounded-card border border-hairline bg-base-100 p-4 shadow-card mb-3">
         <h2 class="text-[13px] font-extrabold mb-3">Status</h2>
         <!-- Current state lives in aria-checked rather than a conditional class,

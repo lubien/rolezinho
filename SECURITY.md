@@ -514,6 +514,46 @@ Access rules:
 - One account keeps at most ten devices, so a single user can't make every
   announcement fan out without bound.
 
+## Webhooks
+
+A signed-in user registers webhooks at `/me/webhooks` and attaches them to
+rolezinhos they own (`Rolezinho.Webhooks`). Our server then POSTs the event's
+data to a URL the user chose, which makes this the project's widest outbound
+surface.
+
+- **Server-side request forgery.** Unlike push endpoints, webhook hosts are
+  arbitrary, so there is no allowlist; `Rolezinho.Webhooks.UrlGuard` blocks by
+  address instead. A URL must be `https`, with no userinfo. At send time the
+  host is resolved, refused if **any** resolved address is private, loopback,
+  link-local, CGNAT, multicast, or reserved (this includes Fly's private
+  network, `fdaa::/16`), and the connection goes to that exact resolved
+  address with TLS still verified against the hostname
+  (`Rolezinho.Webhooks.HTTPClient`). Resolving again at connect time would
+  reopen the hole through DNS rebinding. Redirects are not followed and the
+  response body is never read. Never send a webhook request that skips the
+  guard.
+- **Only the owner.** Using a webhook on an event requires being the user in
+  `events.created_by_user_id`; an organizer token or the admin flag is not
+  enough, because the webhook ships the event's data (names, form answers) to
+  an address of the caller's choosing. Every handler on
+  `/admin/r/:slug/webhooks` re-checks this against a fresh event. Ownership is
+  re-checked when deliveries are dispatched, and moving an event to another
+  owner drops the previous owner's subscriptions. A clone keeps its source's
+  subscriptions only when the same user owns both.
+- **What a payload carries.** The API's full event serializer
+  (`RolezinhoWeb.Api.Helpers.event_full/2`): never the event password or the
+  organizer token.
+- **Secrets.** Each webhook has a signing secret (HMAC-SHA256, header
+  `X-Rolezinho-Signature: t=…,v1=…`), stored readable because we sign with
+  it. Its URL is treated as a secret too, since chat-app webhook URLs embed a
+  token. Neither is logged or returned by the API, and the delivery log stores
+  only the outcome (state, status code, a short error label), never the body
+  or URL.
+- **Abuse bounds.** At most 20 webhooks per user; the test button runs at most
+  once every 10 seconds per webhook; an untested webhook receives nothing; and
+  after 100 deliveries in a row fail (each after its retries) the webhook
+  disables itself until it passes the test again.
+
 ## Before closing out any change
 
 Three questions, every time:
