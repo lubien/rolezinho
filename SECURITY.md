@@ -249,8 +249,9 @@ confirmed from anyone without it. What it does **not** do:
 
 - It is not a cryptographic guarantee. Anyone with database access reads it.
 - It does not protect against someone who received the password and passed it on.
-- It is not rate-limited today — there is no protection against bulk guessing
-  (tracked in `TODOS.md`).
+- Unlocking on the event page is not rate-limited — there is no protection against
+  bulk guessing there (tracked in `TODOS.md`). Only the lineup image caps wrong
+  guesses (§9).
 
 Rules when touching this:
 
@@ -262,7 +263,12 @@ Rules when touching this:
   (`:unlocked_events`); the decision to show location, description, and names is made
   on the server based on that — not by CSS, not by `hidden`, not by a template
   class. Gated content that reaches the HTML and is hidden visually has already
-  leaked.
+  leaked. The one surface that does not read the session is the lineup image
+  (`/r/:slug.jpg`): its URL is meant to be pasted anywhere, so it takes the
+  password from `?password=` on every request (`EventImageController`). That puts
+  the password in a URL — Phoenix's `filter_parameters` keeps it out of the app
+  log, but proxies and `Referer` headers can still see it, which is acceptable for
+  a password that is friction, not secrecy.
 - **Admins see everything** without unlocking, by definition.
 - If the password ever needs to be a real secret, the design changes (hashing, no
   display, rate limiting) and it stops being shareable in the group — that's a
@@ -284,9 +290,11 @@ secrecy" applies unchanged. There are two rules specific to groups:
   in a password-protected group is fully unlocked for a session that has the
   group unlocked — regardless of the event's own password field, if any.
   Every surface that gates on password (the event LiveView, `/r/:slug.txt`,
-  `/r/:slug/calendar.ics`) evaluates the group gate first: an unlocked group
-  grants access; a locked group withholds it entirely even if the event
-  itself carries no password of its own. Direct-URL access to an event in a
+  `/r/:slug/calendar.ics`, `/r/:slug.jpg`) evaluates the group gate first: an
+  unlocked group grants access; a locked group withholds it entirely even if
+  the event itself carries no password of its own. On `/r/:slug.jpg` the
+  group gate is the group password in `?password=`, which also opens the
+  event's own password. Direct-URL access to an event in a
   locked group redirects the visitor to `/g/:group-slug` so there is exactly
   one place the password is entered.
 - **Passwordless groups have no non-admin edit surface at all.** The
@@ -361,6 +369,17 @@ them:
   `.ics` carries `LOCATION` (see `CalendarController`). Preserve that gate when
   adding new fields to the file.
 
+- **Lineup image** (`/r/:slug.jpg`) — an SVG drawn by `RolezinhoWeb.EventShareImage`
+  and rasterized to JPEG. User text enters SVG text nodes, so every value goes
+  through `RolezinhoWeb.SvgRaster.escape/1`; a value interpolated raw would let a
+  name inject SVG elements, including `<image href>` references resvg would resolve. The image data comes
+  from `Rolezinho.EventShare.to_image/1`, which drops the place and shortens names
+  to the first one for a protected event, and never carries the password. A
+  missing or wrong password gets `401` with a card that says nothing about the
+  event. Cache headers follow the gate: `public` for an open event,
+  `private, no-store` for an image opened with a password, `no-store` for the
+  locked card.
+
 - **Pix QR code** — the BR Code is generated from the key detected in the
   description. The payload is assembled by our code with computed length and CRC; the
   key is normalized before it goes in. When touching `Rolezinho.Pix`, preserve key
@@ -384,8 +403,8 @@ them:
 
 ## 9. Rate limiting
 
-**There is no rate limiting today.** The endpoints that accept repeated attempts at
-no cost to an attacker:
+**Most of the password surfaces are not rate-limited.** The endpoints that accept
+repeated attempts at no cost to an attacker:
 
 - `POST /admin/login` — brute force against the admin password.
 - `POST /r/:slug/unlock` — brute force against an event's password.
@@ -393,6 +412,14 @@ no cost to an attacker:
 
 Tracked in `TODOS.md`. When creating any new endpoint that accepts repeatable
 anonymous input, treat the limit as part of the deliverable, not as a follow-up.
+
+The lineup image is limited: on `GET /r/:slug.jpg?password=` a password guess is a
+plain `GET`, so `Rolezinho.Events.PasswordGuessLimiter` allows 20 wrong passwords per
+client IP per 15 minutes, then answers `429` with `Retry-After`. Only wrong passwords
+count, so a group loading its own image is never throttled, and the bucket is per IP
+rather than per slug, so a guesser cannot lock the group out of its link. The IP is
+Fly's `fly-client-ip` header, never the first `x-forwarded-for` entry, which the
+client controls.
 
 ## 10. Dependencies
 

@@ -4,6 +4,7 @@ defmodule RolezinhoWeb.Plugs.TxtRewrite do
   can't express directly:
 
     * `/r/<slug>.txt`           -> `/r/txt/<slug>`
+    * `/r/<slug>.jpg`           -> `/r/<slug>/lineup.jpg`
     * `/r/<slug>/calendar.ics`  -> `/r/<slug>/calendar`
   """
 
@@ -16,11 +17,17 @@ defmodule RolezinhoWeb.Plugs.TxtRewrite do
   def call(conn, _opts) do
     case conn.path_info do
       ["r", last] ->
-        if String.ends_with?(last, ".txt") do
-          slug = String.trim_trailing(last, ".txt")
-          %{conn | path_info: ["r", "txt", slug], request_path: "/r/txt/" <> slug}
-        else
-          conn
+        cond do
+          String.ends_with?(last, ".txt") ->
+            slug = String.trim_trailing(last, ".txt")
+            %{conn | path_info: ["r", "txt", slug], request_path: "/r/txt/" <> slug}
+
+          String.ends_with?(last, ".jpg") ->
+            slug = String.trim_trailing(last, ".jpg")
+            %{conn | path_info: ["r", slug, "lineup.jpg"], request_path: "/r/#{slug}/lineup.jpg"}
+
+          true ->
+            conn
         end
 
       ["r", slug, "calendar.ics"] ->

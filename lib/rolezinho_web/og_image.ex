@@ -16,18 +16,19 @@ defmodule RolezinhoWeb.OgImage do
 
   Names, location and description never reach the card.
 
-  The card is built as SVG and rasterized to PNG with `resvg`, because the
-  chat apps do not accept SVG previews. Fonts are the Inter TTFs under
-  `priv/og_fonts` — the `.woff2` files the site uses are not loadable here.
+  The card is built as SVG and rasterized to PNG by `RolezinhoWeb.SvgRaster`,
+  because the chat apps do not accept SVG previews.
 
-  Colors mirror the light-theme tokens in `DESIGN.md` (converted to hex,
-  since resvg doesn't parse `oklch`).
+  Colors come from `RolezinhoWeb.ImagePalette` (the light theme).
   """
+
+  import RolezinhoWeb.ImagePalette
 
   alias Rolezinho.Event
   alias Rolezinho.Event.Cash
   alias Rolezinho.Event.Meta
   alias Rolezinho.Group
+  alias RolezinhoWeb.SvgRaster
 
   @type card ::
           :generic
@@ -118,42 +119,9 @@ defmodule RolezinhoWeb.OgImage do
 
   @doc "Rasterizes a card to PNG bytes."
   @spec render_png(card()) :: {:ok, binary()} | {:error, term()}
-  def render_png(card) do
-    case Resvg.svg_string_to_png_buffer(to_svg(card),
-           resources_dir: fonts_dir(),
-           fontdb: fontdb()
-         ) do
-      {:ok, bytes} -> {:ok, IO.iodata_to_binary(bytes)}
-      {:error, reason} -> {:error, reason}
-    end
-  end
-
-  defp fonts_dir, do: Application.app_dir(:rolezinho, "priv/og_fonts")
-
-  # Loading the four TTFs costs a few milliseconds; the handle is reusable.
-  defp fontdb do
-    case :persistent_term.get({__MODULE__, :fontdb}, nil) do
-      nil ->
-        {:ok, db} = Resvg.init_fontdb(font_dirs: [fonts_dir()], skip_system_fonts: true)
-        :persistent_term.put({__MODULE__, :fontdb}, db)
-        db
-
-      db ->
-        db
-    end
-  end
+  def render_png(card), do: card |> to_svg() |> SvgRaster.to_png()
 
   # ---------- SVG ----------
-
-  defp ink, do: "#15130f"
-  defp canvas, do: "#ede7de"
-  defp surface, do: "#fbf6f1"
-  defp tint, do: "#fdecdd"
-  defp accent, do: "#f2751f"
-  defp accent_ink, do: "#c85d15"
-  defp hairline, do: "#cfc6ba"
-  defp muted, do: "#696763"
-  defp secondary, do: "#59554e"
 
   @doc "The card as an SVG string. Every user-written value is XML-escaped."
   @spec to_svg(card()) :: String.t()
@@ -422,12 +390,7 @@ defmodule RolezinhoWeb.OgImage do
       ~s|letter-spacing="#{spacing}" text-anchor="#{anchor}" fill="#{fill}">#{escape(content)}</text>|
   end
 
-  defp escape(content) do
-    content
-    |> String.replace(~r/[\x00-\x08\x0B\x0C\x0E-\x1F]/u, "")
-    |> Phoenix.HTML.html_escape()
-    |> Phoenix.HTML.safe_to_string()
-  end
+  defp escape(content), do: SvgRaster.escape(content)
 
   # Tabler outline icons (24x24, stroke-based), inlined because the card is
   # rendered outside the browser and can't use the `<.icon>` component.

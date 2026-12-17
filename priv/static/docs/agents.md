@@ -59,15 +59,30 @@ dashboard that stays current.
 
 Use this when you'd otherwise poll the REST API for changes.
 
-## 4. Plain-text / iCal exports (no auth)
+## 4. Plain-text, iCal and image exports (no auth)
 
-Every event has a plain-text representation (`/r/<slug>.txt`) and
-a calendar export (`/r/<slug>/calendar.ics`). Public events are
-reachable without auth; password-protected events require the
-password in the session.
+Every event has a plain-text representation (`/r/<slug>.txt`), a
+calendar export (`/r/<slug>/calendar.ics`), and a lineup image
+(`/r/<slug>.jpg`). Public events are reachable without auth.
 
-Use these for calendar integrations and read-only agents that only
-need to show "when is the next rolê".
+- `.txt` and `.ics`: a password-protected event requires the
+  password in the session (unlocked on the event page).
+- `.jpg`: a JPEG (1080x1350, or 1080x1920 when the list is long)
+  with the date, place, price, spots, and the confirmed and reserve
+  boards. It never reads the session, so the same URL gives the
+  same image to anyone. A password-protected event takes the
+  password in the URL: `/r/<slug>.jpg?password=<password>`. For an
+  event inside a password-protected group, that is the **group**
+  password. Without it, or with a wrong one, the response is `401`
+  with a small "password required" image that shows nothing about
+  the event; after 20 wrong passwords from one IP within 15
+  minutes, gated images answer `429` with a `Retry-After` header.
+  Even when unlocked, the image of a protected event leaves the
+  place out, shows first names only, and never shows the password.
+
+Use these for calendar integrations, read-only agents that only
+need to show "when is the next rolê", and bots that post the
+current list as an image.
 
 ## Suggested picks
 
@@ -79,6 +94,7 @@ need to show "when is the next rolê".
 | Repost the list in a chat whenever it changes | Webhooks (`/webhooks.md`), topic `queue` |
 | Payments spreadsheet that stays current | Webhooks (`/webhooks.md`), topic `payments` |
 | Calendar sync | iCal export (`/r/<slug>/calendar.ics`) |
+| Post the current list as an image in a chat | Lineup image (`/r/<slug>.jpg`) |
 | Read-only "when is the next rolê" question | Plain-text export (`/r/<slug>.txt`) |
 
 ## Discovery
