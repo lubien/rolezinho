@@ -15,6 +15,26 @@ be useful without rereading the session.
 
 ## Discoveries
 
+- 2026-12-17: **The developer docs have one source and two outputs.** Each page is
+  a file in `priv/static/docs/`, registered in `RolezinhoWeb.Docs`; the `.md` URL
+  serves it raw and `/docs/<slug>` renders it at compile time. Adding a doc means
+  adding the file *and* a registry entry — `docs_test.exs` fails on an
+  unregistered file. Don't write HTML copies of a doc by hand. To style rendered
+  HTML, use arbitrary variants on the wrapper (`[&_table]:...`), as
+  `DocsLive.prose_class/0` and `EventLive.markdown_class/0` do.
+
+- 2026-12-13: **Req can connect to a pinned IP and still verify TLS against
+  the hostname.** Put the resolved IP in the URL and pass
+  `connect_options: [hostname: host]` (Mint's `:hostname` drives SNI, the
+  certificate check, and the `Host` header); set `inet6: true` for an IPv6
+  address. `Rolezinho.Webhooks.HTTPClient` relies on this so the SSRF check
+  and the connection use the same resolution. A wrong-host certificate comes
+  back as `{:bad_certificate, _}`, not `{:tls_alert, _}`.
+- 2026-12-13: **`JS.push(..., value: %{id: 1})` sends an integer;
+  `phx-value-id={1}` sends a string.** A handler reached by both must accept
+  both, and reject anything else as a forged message, or a click crashes the
+  LiveView (`EventWebhooksLive.parse_id/1`).
+
 - 2026-12-07: **Routes fetched by crawlers must stay out of the `:browser`
   pipeline.** Its `accepts ["html"]` answers 406 to `Accept: image/*`, which is
   what link-preview bots send for `og:image`. `/r/:slug/og.png` lives in its own
@@ -81,8 +101,9 @@ be useful without rereading the session.
 - 2026-07-26: **`escape: true` in the markdown renderer is a security invariant, not
   a preference.** An event's description/header/footer is user markdown rendered with
   `raw(...)` in `EventLive`. What prevents stored XSS is the `escape: true` option on
-  the project's single MDEx call in `RolezinhoWeb.Markdown`, plus its allowlist
-  sanitizer. Do not create a second markdown rendering path. Already promoted to `SECURITY.md`
+  `render/1` in `RolezinhoWeb.Markdown`, plus its allowlist sanitizer. Do not create
+  another rendering path for user text (`render_trusted_doc/2` exists only for the
+  repository's own docs, never user input). Already promoted to `SECURITY.md`
   (section 1) in this session; it stays here as a reminder that this is the most
   fragile point in the code.
 - 2026-07-26: **There is no `current_scope` in this project.** The app is public and

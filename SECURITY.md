@@ -151,14 +151,22 @@ Rules:
 
 - Never change `escape: true` to `false`, set `unsafe: true`, or skip the sanitizer —
   each covers a hole the others don't.
-- Do not introduce a second markdown rendering path. Never call MDEx outside
-  `RolezinhoWeb.Markdown`; reuse `render/1`.
-- Widening the allowlist (a new tag or attribute in `Scrubber`) is a security change:
-  justify it and add a test for it.
-- When adding a new `raw(...)`, its content must come from one of two origins:
-  `RolezinhoWeb.Markdown.render/1`, or markup generated entirely by our own code
-  (e.g. the Pix QR code SVG, produced by `Rolezinho.Pix`, with no user-supplied
-  fragment).
+- Anything a user wrote renders through `render/1` and nothing else. Never call MDEx
+  outside `RolezinhoWeb.Markdown`.
+- `RolezinhoWeb.Markdown` has exactly one other entry point,
+  `render_trusted_doc/2`, for the developer docs in `priv/static/docs/` (the HTML
+  pages at `/docs/*`). Its input is repository files embedded at compile time by
+  `RolezinhoWeb.Docs`, never user input, so it may allow what organizer text must
+  not: tables, heading anchors, same-site links. It still renders with
+  `escape: true` and still ends in an allowlist sanitizer of its own
+  (`RolezinhoWeb.Markdown.DocScrubber`). Never call it on anything a user, a
+  request, or the database supplied, and never add a third entry point.
+- Widening an allowlist (a new tag or attribute in `Scrubber` or `DocScrubber`) is
+  a security change: justify it and add a test for it.
+- When adding a new `raw(...)`, its content must come from one of three origins:
+  `RolezinhoWeb.Markdown.render/1`, `RolezinhoWeb.Docs.html/1` (repository docs
+  only), or markup generated entirely by our own code (e.g. the Pix QR code SVG,
+  produced by `Rolezinho.Pix`, with no user-supplied fragment).
 
 ### Remaining rendering rules
 
@@ -513,6 +521,46 @@ Access rules:
   only people who can open the group receive them.
 - One account keeps at most ten devices, so a single user can't make every
   announcement fan out without bound.
+
+## Webhooks
+
+A signed-in user registers webhooks at `/me/webhooks` and attaches them to
+rolezinhos they own (`Rolezinho.Webhooks`). Our server then POSTs the event's
+data to a URL the user chose, which makes this the project's widest outbound
+surface.
+
+- **Server-side request forgery.** Unlike push endpoints, webhook hosts are
+  arbitrary, so there is no allowlist; `Rolezinho.Webhooks.UrlGuard` blocks by
+  address instead. A URL must be `https`, with no userinfo. At send time the
+  host is resolved, refused if **any** resolved address is private, loopback,
+  link-local, CGNAT, multicast, or reserved (this includes Fly's private
+  network, `fdaa::/16`), and the connection goes to that exact resolved
+  address with TLS still verified against the hostname
+  (`Rolezinho.Webhooks.HTTPClient`). Resolving again at connect time would
+  reopen the hole through DNS rebinding. Redirects are not followed and the
+  response body is never read. Never send a webhook request that skips the
+  guard.
+- **Only the owner.** Using a webhook on an event requires being the user in
+  `events.created_by_user_id`; an organizer token or the admin flag is not
+  enough, because the webhook ships the event's data (names, form answers) to
+  an address of the caller's choosing. Every handler on
+  `/admin/r/:slug/webhooks` re-checks this against a fresh event. Ownership is
+  re-checked when deliveries are dispatched, and moving an event to another
+  owner drops the previous owner's subscriptions. A clone keeps its source's
+  subscriptions only when the same user owns both.
+- **What a payload carries.** The API's full event serializer
+  (`RolezinhoWeb.Api.Helpers.event_full/2`): never the event password or the
+  organizer token.
+- **Secrets.** Each webhook has a signing secret (HMAC-SHA256, header
+  `X-Rolezinho-Signature: t=…,v1=…`), stored readable because we sign with
+  it. Its URL is treated as a secret too, since chat-app webhook URLs embed a
+  token. Neither is logged or returned by the API, and the delivery log stores
+  only the outcome (state, status code, a short error label), never the body
+  or URL.
+- **Abuse bounds.** At most 20 webhooks per user; the test button runs at most
+  once every 10 seconds per webhook; an untested webhook receives nothing; and
+  after 100 deliveries in a row fail (each after its retries) the webhook
+  disables itself until it passes the test again.
 
 ## Before closing out any change
 

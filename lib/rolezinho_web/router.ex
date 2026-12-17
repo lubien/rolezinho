@@ -54,9 +54,14 @@ defmodule RolezinhoWeb.Router do
       ] do
       live "/", HomeLive, :index
       live "/novidades", ChangelogLive, :index
+      live "/docs", DocsLive, :index
+      live "/docs/:page", DocsLive, :show
       live "/me", SettingsLive, :show
       live "/me/chaves", ApiKeysLive, :index
       live "/me/chaves/nova", ApiKeysLive, :new
+      live "/me/webhooks", WebhooksLive, :index
+      live "/me/webhooks/novo", WebhooksLive, :new
+      live "/me/webhooks/:id", WebhooksLive, :show
       live "/r/:slug", EventLive, :show
       live "/r/:slug/convite", InviteLive, :show
       live "/r/:slug/pagamento", PaymentLive, :show
@@ -78,13 +83,15 @@ defmodule RolezinhoWeb.Router do
       # group visibility, deletes) still calls `require_admin!/1`.
       live "/admin/r/:slug/edit", EventEditLive, :edit
       live "/admin/r/:slug/formulario", FormConfigLive, :show
+      live "/admin/r/:slug/webhooks", EventWebhooksLive, :show
       live "/admin/g/:slug/edit", GroupEditLive, :edit
     end
 
     get "/r/txt/:slug", RawController, :show
     get "/r/:slug/calendar", CalendarController, :show
-    get "/atualizar.md", UpdateFromChatController, :docs
+    get "/atualizar.md", DocsController, :atualizar
     get "/api.md", DocsController, :api
+    get "/webhooks.md", DocsController, :webhooks
     get "/agents.md", DocsController, :agents
     get "/llms.txt", DocsController, :llms
     post "/r/:slug/unlock", EventUnlockController, :unlock

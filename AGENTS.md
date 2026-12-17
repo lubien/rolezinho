@@ -82,9 +82,10 @@ Breaking any of these is a bug, not a style choice:
 
 1. **User markdown renders only through `RolezinhoWeb.Markdown.render/1`.** Its
    `escape: true` in MDEx and the allowlist sanitizer together prevent stored XSS in
-   the `raw(...)` calls. Never drop either layer; never create a second markdown
-   rendering path. (`SECURITY.md`,
-   section 1)
+   the `raw(...)` calls. Never drop either layer; never create another path for
+   user text. The one other entry point, `render_trusted_doc/2`, renders only the
+   repository's developer docs at compile time and must never see user input.
+   (`SECURITY.md`, section 1)
 2. **Admin requires the plug *and* the `on_mount`.** The plug protects the HTTP request;
    the `on_mount` protects the socket connection, which doesn't pass through the
    pipeline. Either one alone leaves the surface open from the other side.
