@@ -528,6 +528,13 @@ defmodule RolezinhoWeb.HomeLive do
           <.link id="footer-changelog" navigate={~p"/novidades"} class="py-3 hover:text-ink">
             Novidades
           </.link>
+          <a
+            id="footer-developers"
+            href={~p"/docs"}
+            class="inline-flex items-center gap-1.5 py-3 hover:text-ink"
+          >
+            <.icon name="tabler-code" class="size-4" /> Para devs
+          </a>
         </footer>
       </div>
 

@@ -95,4 +95,67 @@ defmodule RolezinhoWeb.MarkdownTest do
       assert html =~ "<br"
     end
   end
+
+  describe "render_trusted_doc/2" do
+    test "keeps what docs need: tables, heading anchors, same-site links" do
+      html =
+        Markdown.render_trusted_doc("""
+        ## Topics
+
+        | Topic | When |
+        |---|---|
+        | `queue` | list changes |
+
+        See [the API](/api.md), [below](#topics) and [outside](https://example.com).
+        """)
+
+      assert html =~ "<table>"
+      assert html =~ ~s(<h2 id="topics">)
+
+      assert [
+               {["#topics"], [], []},
+               {["/api.md"], [], []},
+               {["#topics"], [], []},
+               {["https://example.com"], ["_blank"], ["noopener noreferrer"]}
+             ] = links(html)
+    end
+
+    test "still escapes raw HTML and drops unsafe or protocol-relative links" do
+      html =
+        Markdown.render_trusted_doc("""
+        <script>alert(1)</script> <img src=x onerror=alert(1)>
+
+        | a |
+        |---|
+        | <b onclick="x()">cell</b> |
+
+        [js](javascript:alert(1)) [rel](//evil.example) [data](data:text/html,x)
+        """)
+
+      refute html =~ "<script"
+      refute html =~ "<img"
+      refute html =~ "<b "
+      assert html =~ "&lt;script&gt;"
+      assert links(html) == []
+    end
+
+    test "turns links and code spans naming a doc into links to its HTML page" do
+      html =
+        Markdown.render_trusted_doc(
+          "Read `/api.md`, [it](/api.md), or [`/api.md`](/api.md). Not `/other.md`.",
+          %{"/api.md" => "/docs/api"}
+        )
+
+      assert [{["/docs/api"], _, _}, {["/docs/api"], _, _}, {["/docs/api"], _, _}] = links(html)
+      assert html =~ "<code>/other.md</code>"
+      refute html =~ "<a href=\"/docs/api\"><a"
+    end
+
+    test "the organizer path stays narrower: no tables, no relative links" do
+      html = Markdown.render("[x](/api.md)\n\n| a |\n|---|\n| b |")
+
+      assert links(html) == []
+      refute html =~ "<table"
+    end
+  end
 end

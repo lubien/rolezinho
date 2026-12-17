@@ -13,6 +13,8 @@ config :rolezinho, Oban, testing: :manual
 
 config :rolezinho, :pusher, Rolezinho.Notifications.TestPusher
 
+config :rolezinho, :webhook_client, Rolezinho.Webhooks.TestClient
+
 config :web_push_elixir,
   vapid_public_key:
     "BIlLWlxXcTKR5JvQTO07d5sq341XRvhgpGz2Qqi3NhHD0RjSKoi4mR5qHC-fqVuXsMI0RsObG_-d3nz6UEfuylg",

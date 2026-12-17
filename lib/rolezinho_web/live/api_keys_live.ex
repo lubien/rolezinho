@@ -129,7 +129,11 @@ defmodule RolezinhoWeb.ApiKeysLive do
           <h1 class="mt-2 text-2xl font-extrabold tracking-tight">Chaves de API</h1>
           <p class="mt-1 text-[13px] leading-relaxed text-muted">
             Chaves te deixam acessar a API REST. Cada chave tem permissões próprias
-            e um limite de requisições por minuto. Doc da API: <code>/api.md</code>.
+            e um limite de requisições por minuto. Veja a <.link
+              id="api-docs-link"
+              navigate={~p"/docs/api"}
+              class="font-bold text-ink underline"
+            >documentação da API</.link>.
           </p>
         </header>
 

@@ -338,7 +338,8 @@ versions stay running for a published support window.
 
 ## What this API does NOT do (yet)
 
-- Webhooks / change notifications. Poll for now.
+- Push of changes through the API itself. For change notifications,
+  use webhooks: see `/webhooks.md`.
 - Server-sent events / realtime subscriptions.
 - Bulk endpoints. One resource per request.
 - OAuth / third-party apps. Only user-owned API keys.

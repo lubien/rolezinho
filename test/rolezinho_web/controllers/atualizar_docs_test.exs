@@ -1,4 +1,4 @@
-defmodule RolezinhoWeb.UpdateFromChatControllerTest do
+defmodule RolezinhoWeb.AtualizarDocsTest do
   @moduledoc """
   `/atualizar.md` serves the LLM-facing docs as `text/markdown`.
   Contract we lock in:

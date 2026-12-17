@@ -2,7 +2,7 @@
 
 > If you're an LLM, an agent framework, a WhatsApp bot, or any
 > other automated client reading this: welcome. This page points
-> you at the three ways to interact with Rolezinho programmatically.
+> you at the ways to interact with Rolezinho programmatically.
 
 Rolezinho is an app for organizing informal get-togethers. Public
 URL: `https://<host>`. The programmatic surfaces are described
@@ -42,7 +42,24 @@ anything else that needs programmatic reads or writes.
 Use this for anything long-running, anything that needs reads,
 anything where a human in the loop would get in the way.
 
-## 3. Plain-text / iCal exports (no auth)
+## 3. Webhooks (requires an account)
+
+For anything that should react when a rolê changes instead of
+polling: a bot that reposts the list, a payments spreadsheet, a
+dashboard that stays current.
+
+- Full spec: `/webhooks.md` on this host.
+- Setup: `/me/webhooks` (web UI only). Each webhook must pass a test
+  ping before it receives anything.
+- Delivery: signed `POST` with JSON (`X-Rolezinho-Signature`,
+  HMAC-SHA256), retried on failure.
+- Topics per rolê: `queue`, `payments`, `status`, `details`; deletion
+  is always sent.
+- Only the rolê's creator can attach webhooks to it.
+
+Use this when you'd otherwise poll the REST API for changes.
+
+## 4. Plain-text / iCal exports (no auth)
 
 Every event has a plain-text representation (`/r/<slug>.txt`) and
 a calendar export (`/r/<slug>/calendar.ics`). Public events are
@@ -59,6 +76,8 @@ need to show "when is the next rolê".
 | WhatsApp assistant with no network egress | URL-driven (`/atualizar.md`) |
 | Dashboard showing my events | REST API `GET /api/v1/events` |
 | Bot adding people from an external form | REST API `POST /api/v1/events/:slug/participants` |
+| Repost the list in a chat whenever it changes | Webhooks (`/webhooks.md`), topic `queue` |
+| Payments spreadsheet that stays current | Webhooks (`/webhooks.md`), topic `payments` |
 | Calendar sync | iCal export (`/r/<slug>/calendar.ics`) |
 | Read-only "when is the next rolê" question | Plain-text export (`/r/<slug>.txt`) |
 
@@ -66,8 +85,8 @@ need to show "when is the next rolê".
 
 - `/llms.txt` — a short, LLM-friendly index of this site following
   the [llmstxt.org](https://llmstxt.org) convention. Points at
-  this file, `/api.md`, and `/atualizar.md`.
+  this file, `/api.md`, `/webhooks.md`, and `/atualizar.md`.
 - Every page served by Rolezinho includes an HTTP header
   `X-Llm-Help: /agents.md` so an agent fetching a resource can
   discover this guide without a separate request.
-- `/robots.txt` lists these three doc files as crawl-friendly.
+- `/robots.txt` lists these doc files as crawl-friendly.

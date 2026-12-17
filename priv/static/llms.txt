@@ -7,16 +7,20 @@
 ## For agents and automation
 
 - [Agent and automation overview](/agents.md): entry point for
-  LLMs, WhatsApp bots, dashboards. Lists the three programmatic
-  surfaces and when to use each.
+  LLMs, WhatsApp bots, dashboards. Lists the programmatic surfaces
+  and when to use each.
 - [REST API spec](/api.md): bearer-authenticated JSON API at
   `/api/v1`. Create keys at `/me/chaves`.
+- [Webhooks spec](/webhooks.md): signed POSTs to your HTTPS URL
+  when one of your rolês changes. Set up at `/me/webhooks`.
 - [URL-driven update spec](/atualizar.md): clickable URLs an LLM
   can hand a human to update attendee lists without API access.
 
 ## For humans
 
 - [Home](/): public listing of open rolês and groups.
+- [Developer docs](/docs): the same docs as the `.md` files above,
+  as readable HTML pages.
 - [Create a rolê](/criar): requires sign-in.
 - [Create a group](/g/criar): requires sign-in.
-- [Preferences](/me): per-user settings and API-key management.
+- [Preferences](/me): per-user settings, API keys, and webhooks.

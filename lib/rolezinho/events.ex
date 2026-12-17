@@ -4,7 +4,9 @@ defmodule Rolezinho.Events do
 
   Every persisting function broadcasts on the `event:<slug>` PubSub topic so
   connected LiveViews stay in sync, plus a `events:home` topic for the home
-  page listing.
+  page listing. The same choke point dispatches the owner's webhooks
+  (`Rolezinho.Webhooks.dispatch_change/2`), which is why each write passes
+  both the state it started from and the state it saved.
   """
 
   import Ecto.Query, warn: false
@@ -18,6 +20,7 @@ defmodule Rolezinho.Events do
   alias Rolezinho.Event.Token
   alias Rolezinho.Pix
   alias Rolezinho.Repo
+  alias Rolezinho.Webhooks
 
   @pubsub Rolezinho.PubSub
 
@@ -597,7 +600,7 @@ defmodule Rolezinho.Events do
     |> Repo.update()
     |> case do
       {:ok, saved} ->
-        broadcast(saved)
+        broadcast(original, saved)
         broadcast_home()
         {:ok, saved}
 
@@ -635,7 +638,7 @@ defmodule Rolezinho.Events do
     |> Repo.update()
     |> case do
       {:ok, saved} ->
-        broadcast(saved)
+        broadcast(event, saved)
         broadcast_home()
         {:ok, saved}
 
@@ -662,7 +665,7 @@ defmodule Rolezinho.Events do
     |> Repo.update()
     |> case do
       {:ok, updated} ->
-        broadcast(updated)
+        broadcast(event, updated)
         broadcast_home()
         # Un-hiding is "posting" for a rolê that was prepared out of sight.
         if not hidden?, do: Rolezinho.Notifications.announce_event(updated)
@@ -683,7 +686,7 @@ defmodule Rolezinho.Events do
       |> Repo.update()
       |> case do
         {:ok, updated} ->
-          broadcast(updated)
+          broadcast(event, updated)
           broadcast_home()
           {:ok, updated}
 
@@ -695,9 +698,12 @@ defmodule Rolezinho.Events do
 
   @doc "Permanently deletes an event."
   def delete(%Event{} = event) do
+    webhook_targets = Webhooks.deletion_targets(event)
+
     case Repo.delete(event) do
       {:ok, _} ->
-        broadcast(event, :deleted)
+        PubSub.broadcast(@pubsub, topic(event.slug), {:deleted, event})
+        Webhooks.dispatch_deleted(event, webhook_targets)
         broadcast_home()
         :ok
 
@@ -760,6 +766,7 @@ defmodule Rolezinho.Events do
 
     case Repo.insert(changeset) do
       {:ok, clone} ->
+        Webhooks.copy_subscriptions(source, clone)
         broadcast_home()
         {:ok, clone}
 
@@ -822,7 +829,7 @@ defmodule Rolezinho.Events do
         |> case do
           {:ok, %{event: updated}} ->
             PubSub.broadcast(@pubsub, topic(old_slug), {:moved, updated})
-            broadcast(updated)
+            broadcast(event, updated)
             broadcast_home()
             {:ok, updated}
 
@@ -863,7 +870,7 @@ defmodule Rolezinho.Events do
     |> Repo.update()
     |> case do
       {:ok, saved} ->
-        broadcast(saved)
+        broadcast(event, saved)
         broadcast_home()
         {:ok, saved}
 
@@ -937,7 +944,7 @@ defmodule Rolezinho.Events do
       |> Repo.update()
       |> case do
         {:ok, saved} ->
-          broadcast(saved)
+          broadcast(event, saved)
           broadcast_home()
           {:ok, saved}
 
@@ -964,7 +971,7 @@ defmodule Rolezinho.Events do
     |> Repo.update()
     |> case do
       {:ok, saved} ->
-        broadcast(saved)
+        broadcast(event, saved)
         broadcast_home()
         {:ok, saved}
 
@@ -989,7 +996,7 @@ defmodule Rolezinho.Events do
     |> Repo.update()
     |> case do
       {:ok, saved} ->
-        broadcast(saved)
+        broadcast(event, saved)
         broadcast_home()
         {:ok, saved}
 
@@ -1035,7 +1042,7 @@ defmodule Rolezinho.Events do
       |> Repo.update()
       |> case do
         {:ok, saved} ->
-          broadcast(saved)
+          broadcast(event, saved)
           broadcast_home()
           {:ok, saved}
 
@@ -1792,7 +1799,7 @@ defmodule Rolezinho.Events do
     |> Repo.update()
     |> case do
       {:ok, saved} ->
-        broadcast(saved)
+        broadcast(event, saved)
         broadcast_home()
         {:ok, saved}
 
@@ -1819,7 +1826,8 @@ defmodule Rolezinho.Events do
     |> Repo.update()
     |> case do
       {:ok, saved} ->
-        broadcast(saved)
+        Webhooks.drop_foreign_subscriptions(saved)
+        broadcast(event, saved)
         broadcast_home()
         {:ok, saved}
 
@@ -1830,8 +1838,11 @@ defmodule Rolezinho.Events do
 
   # ---------- Broadcasts ----------
 
-  defp broadcast(%Event{} = event, kind \\ :updated) do
-    PubSub.broadcast(@pubsub, topic(event.slug), {kind, event})
+  # Every write that changes an existing event ends here: live pages get the
+  # new state, and owners' webhooks get what changed between `old` and `new`.
+  defp broadcast(%Event{} = old, %Event{} = new) do
+    PubSub.broadcast(@pubsub, topic(new.slug), {:updated, new})
+    Webhooks.dispatch_change(old, new)
   end
 
   defp broadcast_home do

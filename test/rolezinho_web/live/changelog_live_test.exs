@@ -11,6 +11,7 @@ defmodule RolezinhoWeb.ChangelogLiveTest do
     assert has_element?(view, ~s{#footer-repo[href="https://github.com/lubien/rolezinho"]})
     assert has_element?(view, ~s{#footer-author[href="https://lubien.dev"]})
     assert has_element?(view, ~s{#footer-changelog[href="/novidades"]})
+    assert has_element?(view, ~s{#footer-developers[href="/docs"]})
   end
 
   test "lists every changelog entry with a link to its pull request", %{conn: conn} do
