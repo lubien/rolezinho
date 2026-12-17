@@ -21,10 +21,13 @@ be useful without rereading the session.
   resvg does not measure text either: `EventShareImage` ellipsizes from
   per-character-class Inter Bold widths, so after changing a font size there,
   render a sample and look at it. The lineup gate reads only `?password=`,
-  never the session, so the same URL answers the same image for anyone. Key
-  per-IP limits on `fly-client-ip`, not the first `x-forwarded-for` entry
-  (client-controlled) — `PasswordGuessLimiter` does; `PasswordResetController`
-  still uses the spoofable one.
+  never the session, so the same URL answers the same image for anyone.
+- 2026-12-17: **Read the visitor's IP from `conn.remote_ip`, nothing else.**
+  `RolezinhoWeb.Plugs.ClientIp` (endpoint) sets it from `Fly-Client-IP`.
+  Verified against `debug.fly.dev`: Fly's proxy replaces a client-sent
+  `Fly-Client-IP`, but keeps client-sent `X-Forwarded-For` entries and appends
+  after them, so the first XFF entry is attacker-chosen. In tests, put a
+  valid IP in `fly-client-ip` to give a request its own rate-limit bucket.
 - 2026-12-17: **The developer docs have one source and two outputs.** Each page is
   a file in `priv/static/docs/`, registered in `RolezinhoWeb.Docs`; the `.md` URL
   serves it raw and `/docs/<slug>` renders it at compile time. Adding a doc means
