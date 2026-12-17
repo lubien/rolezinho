@@ -31,7 +31,7 @@ defmodule RolezinhoWeb.PasswordResetController do
     # reset request but still land on the same generic flash — a
     # "you're throttled" message would be a signal the anti-
     # enumeration story is meant to hide.
-    case ResetRateLimiter.check(client_ip(conn), identifier) do
+    case ResetRateLimiter.check(conn.remote_ip, identifier) do
       :ok ->
         url_builder = fn token ->
           url(conn, ~p"/entrar/nova-senha/#{token}")
@@ -91,23 +91,6 @@ defmodule RolezinhoWeb.PasswordResetController do
       String.contains?(message, "should be at least") -> "mínimo 8 caracteres"
       String.contains?(message, "should be at most") -> "muito longa"
       true -> message
-    end
-  end
-
-  # The source IP used to key the per-IP bucket. Prefers the
-  # `x-forwarded-for` header first entry (Fly.io injects it) and falls
-  # back to the socket peer. A malformed header collapses to `nil`
-  # rather than crashing — the limiter buckets nil under "unknown".
-  defp client_ip(conn) do
-    case Plug.Conn.get_req_header(conn, "x-forwarded-for") do
-      [value | _] when is_binary(value) ->
-        value |> String.split(",") |> List.first() |> String.trim()
-
-      _ ->
-        case conn.remote_ip do
-          nil -> nil
-          ip -> ip |> :inet.ntoa() |> to_string()
-        end
     end
   end
 end

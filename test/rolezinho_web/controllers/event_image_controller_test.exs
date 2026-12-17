@@ -82,7 +82,11 @@ defmodule RolezinhoWeb.EventImageControllerTest do
   describe "GET /r/:slug.jpg, wrong-password budget" do
     setup do
       {:ok, _event} = Events.update_password(create_event("palpite"), "segredo")
-      %{ip: "test-ip-#{System.unique_integer([:positive])}"}
+
+      %{
+        ip:
+          "2001:db8::#{System.unique_integer([:positive]) |> rem(0xFFFF) |> Integer.to_string(16)}"
+      }
     end
 
     defp from_ip(ip), do: put_req_header(build_conn(), "fly-client-ip", ip)

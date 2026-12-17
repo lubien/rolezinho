@@ -49,7 +49,7 @@ defmodule RolezinhoWeb.EventImageController do
   # Only a wrong password that was actually sent counts as a guess; opening
   # the URL without one is not an attempt.
   defp gated(conn, event, group, password) do
-    ip = client_ip(conn)
+    ip = conn.remote_ip |> :inet.ntoa() |> to_string()
 
     case PasswordGuessLimiter.check(ip) do
       :ok ->
@@ -104,14 +104,4 @@ defmodule RolezinhoWeb.EventImageController do
 
   defp group_protected?(%Group{} = group), do: Group.password_protected?(group)
   defp group_protected?(nil), do: false
-
-  # Fly's proxy sets `fly-client-ip` and overwrites any value the client
-  # sent; the first `x-forwarded-for` entry is client-controlled, so keying
-  # on it would let a script dodge the limit by changing the header.
-  defp client_ip(conn) do
-    case get_req_header(conn, "fly-client-ip") do
-      [ip | _] -> ip
-      [] -> conn.remote_ip |> :inet.ntoa() |> to_string()
-    end
-  end
 end
