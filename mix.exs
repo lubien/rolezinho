@@ -80,6 +80,9 @@ defmodule Rolezinho.MixProject do
       # Renders the Open Graph preview card (SVG -> PNG) for link previews in
       # WhatsApp/Telegram, which do not accept SVG images.
       {:resvg, "~> 0.6.0"},
+      # Encodes the rolezinho lineup image (`/r/:slug.jpg`) as JPEG; resvg
+      # only outputs PNG.
+      {:vix, "~> 0.46"},
       # Auth: creation surfaces require GitHub sign-in per ADR-0002. Ueberauth
       # is the canonical Elixir OAuth wrapper; the GitHub strategy is the
       # single provider we support and gates only `/criar` and `/g/criar`.

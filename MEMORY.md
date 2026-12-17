@@ -15,6 +15,14 @@ be useful without rereading the session.
 
 ## Discoveries
 
+- 2026-12-17: **Server-drawn images go through `RolezinhoWeb.SvgRaster`.** resvg
+  only writes PNG; JPEG (`/r/<slug>.jpg`) is PNG re-encoded by `vix`, whose
+  precompiled NIF bundles libvips, so the Dockerfile needs no system package.
+  resvg does not measure text either: `EventShareImage` ellipsizes from
+  per-character-class Inter Bold widths, so after changing a font size there,
+  render a sample and look at it. The lineup gate reads only `?password=`,
+  never the session, so the same URL answers the same image for anyone.
+
 - 2026-12-07: **Routes fetched by crawlers must stay out of the `:browser`
   pipeline.** Its `accepts ["html"]` answers 406 to `Accept: image/*`, which is
   what link-preview bots send for `og:image`. `/r/:slug/og.png` lives in its own

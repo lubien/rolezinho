@@ -35,11 +35,14 @@ defmodule RolezinhoWeb.Router do
     plug RolezinhoWeb.Plugs.ApiAuth
   end
 
-  # Link-preview image fetched by chat apps' crawlers. No pipeline on purpose:
-  # crawlers send `Accept: image/*` (which `:browser`'s `accepts ["html"]`
-  # would reject with 406), and the image must not depend on a session.
+  # Images: the link preview fetched by chat apps' crawlers, and the lineup
+  # image (`/r/<slug>.jpg`, rewritten by `Plugs.TxtRewrite`). No pipeline on
+  # purpose: image clients send `Accept: image/*` (which `:browser`'s
+  # `accepts ["html"]` would reject with 406), and neither image may depend
+  # on a session.
   scope "/", RolezinhoWeb do
     get "/r/:slug/og.png", OgImageController, :show
+    get "/r/:slug/lineup.jpg", EventImageController, :show
   end
 
   ## Public routes
