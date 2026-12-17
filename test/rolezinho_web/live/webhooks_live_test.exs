@@ -62,6 +62,7 @@ defmodule RolezinhoWeb.WebhooksLiveTest do
       user = register()
       {:ok, view, _html} = live(signed_in(conn, user), ~p"/me/webhooks")
       assert has_element?(view, "#webhooks-empty")
+      assert has_element?(view, ~s{#webhooks-docs-link[href="/docs/webhooks"]})
 
       mine = verified_webhook(user)
       theirs = verified_webhook(register())

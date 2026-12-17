@@ -19,7 +19,9 @@ Three things newcomers get wrong by assuming the ecosystem default:
 3. **User markdown renders only through `RolezinhoWeb.Markdown.render/1`.** Its
    `escape: true` in MDEx and its allowlist sanitizer are each an invariant: they are
    independent layers, and each covers a hole the other might leave. Never drop a
-   layer; never create a second markdown rendering path.
+   layer; never create another rendering path for user text. The only other entry
+   point, `render_trusted_doc/2`, is for repository docs at compile time
+   (`RolezinhoWeb.Docs`) — never pass it anything a user supplied.
 
 Before closing out any change, check the three questions at the end of `SECURITY.md`:
 

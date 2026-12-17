@@ -5,4 +5,5 @@ Allow: /
 Allow: /llms.txt
 Allow: /agents.md
 Allow: /api.md
+Allow: /webhooks.md
 Allow: /atualizar.md

@@ -54,6 +54,8 @@ defmodule RolezinhoWeb.Router do
       ] do
       live "/", HomeLive, :index
       live "/novidades", ChangelogLive, :index
+      live "/docs", DocsLive, :index
+      live "/docs/:page", DocsLive, :show
       live "/me", SettingsLive, :show
       live "/me/chaves", ApiKeysLive, :index
       live "/me/chaves/nova", ApiKeysLive, :new
@@ -87,8 +89,9 @@ defmodule RolezinhoWeb.Router do
 
     get "/r/txt/:slug", RawController, :show
     get "/r/:slug/calendar", CalendarController, :show
-    get "/atualizar.md", UpdateFromChatController, :docs
+    get "/atualizar.md", DocsController, :atualizar
     get "/api.md", DocsController, :api
+    get "/webhooks.md", DocsController, :webhooks
     get "/agents.md", DocsController, :agents
     get "/llms.txt", DocsController, :llms
     post "/r/:slug/unlock", EventUnlockController, :unlock

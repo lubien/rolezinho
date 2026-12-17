@@ -151,14 +151,22 @@ Rules:
 
 - Never change `escape: true` to `false`, set `unsafe: true`, or skip the sanitizer —
   each covers a hole the others don't.
-- Do not introduce a second markdown rendering path. Never call MDEx outside
-  `RolezinhoWeb.Markdown`; reuse `render/1`.
-- Widening the allowlist (a new tag or attribute in `Scrubber`) is a security change:
-  justify it and add a test for it.
-- When adding a new `raw(...)`, its content must come from one of two origins:
-  `RolezinhoWeb.Markdown.render/1`, or markup generated entirely by our own code
-  (e.g. the Pix QR code SVG, produced by `Rolezinho.Pix`, with no user-supplied
-  fragment).
+- Anything a user wrote renders through `render/1` and nothing else. Never call MDEx
+  outside `RolezinhoWeb.Markdown`.
+- `RolezinhoWeb.Markdown` has exactly one other entry point,
+  `render_trusted_doc/2`, for the developer docs in `priv/static/docs/` (the HTML
+  pages at `/docs/*`). Its input is repository files embedded at compile time by
+  `RolezinhoWeb.Docs`, never user input, so it may allow what organizer text must
+  not: tables, heading anchors, same-site links. It still renders with
+  `escape: true` and still ends in an allowlist sanitizer of its own
+  (`RolezinhoWeb.Markdown.DocScrubber`). Never call it on anything a user, a
+  request, or the database supplied, and never add a third entry point.
+- Widening an allowlist (a new tag or attribute in `Scrubber` or `DocScrubber`) is
+  a security change: justify it and add a test for it.
+- When adding a new `raw(...)`, its content must come from one of three origins:
+  `RolezinhoWeb.Markdown.render/1`, `RolezinhoWeb.Docs.html/1` (repository docs
+  only), or markup generated entirely by our own code (e.g. the Pix QR code SVG,
+  produced by `Rolezinho.Pix`, with no user-supplied fragment).
 
 ### Remaining rendering rules
 

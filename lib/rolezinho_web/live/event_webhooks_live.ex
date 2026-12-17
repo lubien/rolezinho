@@ -178,7 +178,11 @@ defmodule RolezinhoWeb.EventWebhooksLive do
             testar um webhook, vai em <.link
               navigate={~p"/me/webhooks"}
               class="font-bold text-ink underline"
-            >Preferências</.link>.
+            >Preferências</.link>. Como receber os avisos: <.link
+              id="event-webhooks-docs-link"
+              navigate={~p"/docs/webhooks"}
+              class="font-bold text-ink underline"
+            >documentação de webhooks</.link>.
           </p>
         </header>
 

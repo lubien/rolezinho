@@ -13,6 +13,13 @@ defmodule Rolezinho.Changelog do
   def entries do
     [
       %{
+        date: ~D[2026-12-15],
+        title: "Webhooks para quem organiza",
+        body:
+          "Com login, dá para avisar outro sistema (um bot, uma planilha) quando um rolê seu muda: lista, pagamentos, status ou detalhes. Configure em Preferências.",
+        pr: 22
+      },
+      %{
         date: ~D[2026-12-07],
         title: "Imagem do lineup",
         body:

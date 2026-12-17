@@ -210,6 +210,11 @@ defmodule RolezinhoWeb.WebhooksLive do
           <p :if={@live_action == :index} class="mt-1 text-[13px] leading-relaxed text-muted">
             Um webhook avisa outro sistema (um bot, uma planilha, um script) quando um
             rolê seu muda. Cria aqui uma vez, testa, e liga nos rolês que quiser.
+            Formato, assinatura e exemplos de código: <.link
+              id="webhooks-docs-link"
+              navigate={~p"/docs/webhooks"}
+              class="font-bold text-ink underline"
+            >documentação de webhooks</.link>.
           </p>
         </header>
 
