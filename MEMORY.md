@@ -21,7 +21,10 @@ be useful without rereading the session.
   resvg does not measure text either: `EventShareImage` ellipsizes from
   per-character-class Inter Bold widths, so after changing a font size there,
   render a sample and look at it. The lineup gate reads only `?password=`,
-  never the session, so the same URL answers the same image for anyone.
+  never the session, so the same URL answers the same image for anyone. Key
+  per-IP limits on `fly-client-ip`, not the first `x-forwarded-for` entry
+  (client-controlled) — `PasswordGuessLimiter` does; `PasswordResetController`
+  still uses the spoofable one.
 - 2026-12-17: **The developer docs have one source and two outputs.** Each page is
   a file in `priv/static/docs/`, registered in `RolezinhoWeb.Docs`; the `.md` URL
   serves it raw and `/docs/<slug>` renders it at compile time. Adding a doc means

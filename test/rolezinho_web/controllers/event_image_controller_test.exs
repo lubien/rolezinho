@@ -78,4 +78,38 @@ defmodule RolezinhoWeb.EventImageControllerTest do
       assert_jpeg(conn, 401, "no-store")
     end
   end
+
+  describe "GET /r/:slug.jpg, wrong-password budget" do
+    setup do
+      {:ok, _event} = Events.update_password(create_event("palpite"), "segredo")
+      %{ip: "test-ip-#{System.unique_integer([:positive])}"}
+    end
+
+    defp from_ip(ip), do: put_req_header(build_conn(), "fly-client-ip", ip)
+
+    test "throttles an IP after 20 wrong passwords, even for the right one", %{ip: ip} do
+      for _ <- 1..20,
+          do: assert_jpeg(get(from_ip(ip), "/r/palpite.jpg?password=x"), 401, "no-store")
+
+      conn = get(from_ip(ip), "/r/palpite.jpg?password=segredo")
+
+      assert_jpeg(conn, 429, "no-store")
+      assert conn.resp_body == locked_card()
+      assert [retry_after] = get_resp_header(conn, "retry-after")
+      assert String.to_integer(retry_after) > 0
+
+      assert_jpeg(
+        get(from_ip("198.51.100.7"), "/r/palpite.jpg?password=segredo"),
+        200,
+        "private, no-store"
+      )
+    end
+
+    test "neither a missing password nor a right one spends the budget", %{ip: ip} do
+      for _ <- 1..25 do
+        assert_jpeg(get(from_ip(ip), "/r/palpite.jpg"), 401, "no-store")
+        assert_jpeg(get(from_ip(ip), "/r/palpite.jpg?password=segredo"), 200, "private, no-store")
+      end
+    end
+  end
 end

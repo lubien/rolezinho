@@ -19,6 +19,9 @@ defmodule Rolezinho.Application do
     # request. See the module docs for the tuning.
     :ok = Rolezinho.Accounts.ApiRateLimiter.init()
 
+    # Wrong-password budget per IP for the lineup image (`/r/<slug>.jpg`).
+    :ok = Rolezinho.Events.PasswordGuessLimiter.init()
+
     children = [
       RolezinhoWeb.Telemetry,
       Rolezinho.Repo,

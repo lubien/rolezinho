@@ -13,6 +13,13 @@ defmodule Rolezinho.Changelog do
   def entries do
     [
       %{
+        date: ~D[2026-12-17],
+        title: "Link direto para a imagem do lineup",
+        body:
+          "Cada rolê tem um link que sempre mostra a imagem atual da lista: é só colocar .jpg no fim, como /r/volei.jpg. Se o rolê tem senha, adicione ?password= com a senha no fim do link.",
+        pr: 23
+      },
+      %{
         date: ~D[2026-12-15],
         title: "Webhooks para quem organiza",
         body:
