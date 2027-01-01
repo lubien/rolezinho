@@ -208,15 +208,16 @@ defmodule RolezinhoWeb.EventLive do
     |> assign_share_image()
   end
 
-  # Returns `{slug, name}` for the event's group, or `nil` when the event
-  # isn't grouped. Kept minimal on purpose: the crumb only needs those two
-  # fields and this runs on every assign_event rebuild.
+  # Reuse the breadcrumb lookup to redact photos without fetching the group again.
   defp load_group_crumb(%Event{group_id: nil}), do: nil
 
   defp load_group_crumb(%Event{group_id: gid}) do
     case Groups.get(gid) do
-      %Group{slug: slug, name: name} -> %{slug: slug, name: name}
-      _ -> nil
+      %Group{} = group ->
+        %{slug: group.slug, name: group.name, protected?: Group.password_protected?(group)}
+
+      _ ->
+        nil
     end
   end
 
@@ -796,9 +797,14 @@ defmodule RolezinhoWeb.EventLive do
   defp assign_share_image(socket) do
     image? = socket.assigns.share_image? and socket.assigns.unlocked?
 
-    socket
-    |> assign(:share_image?, image?)
-    |> assign(:share_image, if(image?, do: EventShare.to_image(socket.assigns.event)))
+    image =
+      if image? do
+        EventShare.to_image(socket.assigns.event,
+          protected_group?: match?(%{protected?: true}, socket.assigns.group_crumb)
+        )
+      end
+
+    assign(socket, share_image?: image?, share_image: image)
   end
 
   # Only what an anonymous visitor may see (same rule as the image itself).
@@ -1841,6 +1847,8 @@ defmodule RolezinhoWeb.EventLive do
         </:actions>
       </.bottom_sheet>
 
+      <.maps_sheet :if={@meta.local} address={@meta.local} />
+
       <!-- RN-40: the group chat is the channel, so the product's job is to hand
            back a block of text somebody can paste there. The preview shows what
            will actually be pasted, because a share button that copies something
@@ -1848,7 +1856,7 @@ defmodule RolezinhoWeb.EventLive do
       <.bottom_sheet id="share-sheet" title="Mandar no grupo">
         <label
           :if={@unlocked?}
-          class="mb-2 flex items-center gap-2.5 rounded-row bg-tint px-3 py-2.5"
+          class="mb-2 flex min-h-11 cursor-pointer items-center gap-2.5 rounded-row bg-tint px-3 py-2.5"
         >
           <input
             id="share-image-toggle"
@@ -1884,6 +1892,7 @@ defmodule RolezinhoWeb.EventLive do
           id="share-image"
           phx-hook="ShareImage"
           data-kind="event"
+          data-link={@event_url}
           data-image={Jason.encode!(@share_image)}
           data-host={URI.parse(@event_url).host}
         >
@@ -1892,29 +1901,60 @@ defmodule RolezinhoWeb.EventLive do
             phx-update="ignore"
             role="img"
             aria-label="Prévia da imagem do rolê"
-            class="mx-auto block h-auto max-h-[28rem] w-auto max-w-full rounded-cta border border-ink/8 bg-canvas"
+            class="mx-auto block h-auto max-h-[min(42dvh,28rem)] w-auto max-w-full rounded-cta border border-ink/8 bg-canvas"
           />
         </div>
 
         <:actions :if={@share_image?}>
-          <button
-            id="share-image-download-btn"
-            type="button"
-            data-share-image-action="download"
-            data-target="share-image"
-            class="flex-1 rounded-row bg-ink/[0.06] py-3 text-xs font-bold text-ink"
-          >
-            Baixar
-          </button>
-          <button
-            id="share-image-share-btn"
-            type="button"
-            data-share-image-action="share"
-            data-target="share-image"
-            class="flex-1 rounded-row bg-ink py-3 text-xs font-bold text-ink-content"
-          >
-            Compartilhar
-          </button>
+          <div class="w-full space-y-2">
+            <p
+              id="share-image-status"
+              role="status"
+              phx-update="ignore"
+              class="text-center text-xs leading-relaxed text-muted"
+            >
+              Se o WhatsApp não mostrar a legenda, copie o link e cole na conversa.
+            </p>
+            <button
+              id="share-image-share-btn"
+              type="button"
+              data-share-image-action="caption"
+              data-target="share-image"
+              class="flex min-h-11 w-full items-center justify-center gap-2 rounded-cta bg-ink text-sm font-bold text-ink-content"
+            >
+              <.icon name="tabler-share" class="size-4" /> Compartilhar foto com link
+            </button>
+            <div class="flex gap-2">
+              <button
+                id="share-image-only-btn"
+                type="button"
+                data-share-image-action="share"
+                data-target="share-image"
+                class="min-h-11 flex-1 rounded-row bg-tint text-xs font-bold"
+              >
+                Só a foto
+              </button>
+              <button
+                id="share-image-copy-btn"
+                type="button"
+                phx-hook=".CopyText"
+                data-text={@event_url}
+                aria-live="polite"
+                class="min-h-11 flex-1 rounded-row bg-tint text-xs font-bold"
+              >
+                Copiar link
+              </button>
+              <button
+                id="share-image-download-btn"
+                type="button"
+                data-share-image-action="download"
+                data-target="share-image"
+                class="min-h-11 flex-1 rounded-row bg-tint text-xs font-bold"
+              >
+                Baixar foto
+              </button>
+            </div>
+          </div>
         </:actions>
 
         <:actions :if={not @share_image?}>
@@ -2323,15 +2363,21 @@ defmodule RolezinhoWeb.EventLive do
                 ta.value = text
                 document.body.appendChild(ta)
                 ta.select()
-                try { document.execCommand("copy"); this.flash(done) } catch (_) { this.flash("Não deu pra copiar") }
+                try {
+                  if (!document.execCommand("copy")) throw new Error()
+                  this.flash(done)
+                } catch (_) {
+                  this.flash("Não deu pra copiar")
+                }
                 document.body.removeChild(ta)
               }
             })
           },
           flash(msg) {
-            const original = this.el.innerHTML
-            this.el.innerText = msg
-            setTimeout(() => { this.el.innerHTML = original }, 1500)
+            clearTimeout(this.timer)
+            this.original ||= Array.from(this.el.childNodes)
+            this.el.textContent = msg
+            this.timer = setTimeout(() => this.el.replaceChildren(...this.original), 1500)
           }
         }
       </script>
@@ -2361,6 +2407,53 @@ defmodule RolezinhoWeb.EventLive do
         }
       </script>
     </Layouts.app>
+    """
+  end
+
+  attr :address, :string, required: true
+
+  defp maps_sheet(assigns) do
+    query = URI.encode(assigns.address, &URI.char_unreserved?/1)
+
+    assigns =
+      assign(assigns, :providers, [
+        {"google", "Google Maps", "https://www.google.com/maps/search/?api=1&query=" <> query},
+        {"waze", "Waze", "https://www.waze.com/ul?q=" <> query},
+        {"apple", "Mapas da Apple", "https://maps.apple.com/?q=" <> query}
+      ])
+
+    ~H"""
+    <.bottom_sheet id="event-maps" title="Abrir no mapa">
+      <p class="select-all rounded-row bg-tint px-3 py-3 text-sm font-semibold wrap-anywhere">
+        {@address}
+      </p>
+      <div class="mt-2 divide-y divide-hairline">
+        <a
+          :for={{id, label, href} <- @providers}
+          id={"event-maps-" <> id}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="flex min-h-13 items-center gap-3 px-2 text-sm font-bold transition-colors hover:bg-tint focus-visible:outline-inset focus-visible:outline-accent"
+        >
+          <.icon name="tabler-map-pin" class="size-5 text-accent-ink" />
+          {label}
+          <.icon name="tabler-external-link" class="ml-auto size-4 text-muted" />
+        </a>
+      </div>
+      <:actions>
+        <button
+          id="event-maps-copy"
+          type="button"
+          phx-hook=".CopyText"
+          data-text={@address}
+          aria-live="polite"
+          class="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-cta bg-ink text-sm font-bold text-ink-content"
+        >
+          <.icon name="tabler-copy" class="size-4" /> Copiar endereço
+        </button>
+      </:actions>
+    </.bottom_sheet>
     """
   end
 
@@ -2531,7 +2624,19 @@ defmodule RolezinhoWeb.EventLive do
           value={Meta.format_when(@meta)}
           divider={!!@meta.local}
         />
-        <.detail_row :if={@meta.local} label="Onde" value={@meta.local} divider={false} />
+        <div :if={@meta.local} class="flex items-center justify-between gap-2">
+          <.detail_row label="Onde" value={@meta.local} divider={false} class="min-w-0 wrap-anywhere" />
+          <button
+            id="event-maps-btn"
+            type="button"
+            aria-haspopup="dialog"
+            aria-controls="event-maps"
+            phx-click={BottomSheet.show("event-maps")}
+            class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-row bg-tint px-3 text-xs font-bold text-accent-ink transition-colors hover:bg-ink/10 focus-visible:outline-accent"
+          >
+            <.icon name="tabler-map-pin" class="size-4" /> Mapas
+          </button>
+        </div>
       </div>
 
       <div :if={@amount || @pix} class="space-y-2 px-3.5 pb-3.5 pt-1">

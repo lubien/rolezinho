@@ -40,11 +40,12 @@ defmodule Rolezinho.EventShare do
 
   The main board lists the filled slots first, then the open ones (up to the
   capacity), capped at `main_limit/0`. The reserve board lists the wait list,
-  capped at `wait_limit/0`.
+  capped at `wait_limit/0`. Set `:protected_group?` to redact an inherited
+  private location and shorten names even when the event has no password.
   """
-  @spec to_image(Event.t()) :: image()
-  def to_image(%Event{} = event) do
-    protected? = Event.password_protected?(event)
+  @spec to_image(Event.t(), keyword()) :: image()
+  def to_image(%Event{} = event, opts \\ []) do
+    protected? = Event.password_protected?(event) or Keyword.get(opts, :protected_group?, false)
     filled = filled(event.main_list)
     waiting = if event.wait_enabled, do: filled(event.wait_list), else: []
     open = max(event.main_capacity - length(filled), 0)
