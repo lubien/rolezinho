@@ -116,6 +116,7 @@ defmodule RolezinhoWeb.Api.Helpers do
       main_capacity: event.main_capacity,
       wait_enabled: event.wait_enabled,
       filled_count: Enum.count(event.main_list, &(String.trim(&1.name) != "")),
+      split_method: Atom.to_string(event.split_method),
       price_cents: event.price_cents,
       pix_key: event.pix_key,
       pix_key_type: event.pix_key_type && Atom.to_string(event.pix_key_type),

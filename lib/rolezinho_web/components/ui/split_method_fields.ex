@@ -5,7 +5,7 @@ defmodule RolezinhoWeb.Components.UI.SplitMethodFields do
   The amount field follows the method: the whole bill for "Dividir
   automaticamente total", a per-person price for the two per-participant
   methods, and nothing for "Dividir no final", where each attendee records
-  what they spent instead. The info button opens a sheet explaining the four
+  what they spent instead. The info button opens a sheet explaining the five
   options with one example each — organizers pick this once, so the
   explanation lives one tap away rather than on the form.
 
@@ -96,6 +96,7 @@ defmodule RolezinhoWeb.Components.UI.SplitMethodFields do
 
   defp explanations do
     [
+      {:no_payment, "Só lista de presença, sem Pix nem cobranças.", "Passeio no parque"},
       {:total_split, "Você informa o total. O app divide por quem está na lista.",
        "R$ 300 ÷ 12 = R$ 25 cada"},
       {:per_person, "Cada pessoa paga o mesmo valor fixo.", "R$ 15 × 12 = R$ 180"},
@@ -107,6 +108,7 @@ defmodule RolezinhoWeb.Components.UI.SplitMethodFields do
   end
 
   defp current_method(method) when is_atom(method) and not is_nil(method), do: method
+  defp current_method("no_payment"), do: :no_payment
   defp current_method("total_split"), do: :total_split
   defp current_method("per_seat"), do: :per_seat
   defp current_method("settle_up"), do: :settle_up

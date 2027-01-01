@@ -65,6 +65,22 @@ defmodule RolezinhoWeb.EventEditDetailsTest do
     %{"details" => Map.merge(defaults, overrides)}
   end
 
+  test "disabling payment clears the amount and key and removes the payments-only status", %{
+    conn: conn
+  } do
+    event = create_event(%{})
+    {:ok, view, _} = live(admin_conn(conn), ~p"/admin/r/#{event.slug}/edit")
+    view |> form("#details-form", details: %{split_method: "no_payment"}) |> render_change()
+    refute has_element?(view, "#details-form [name='details[pix_key]']")
+    refute has_element?(view, "#details-form [name='details[price]']")
+    view |> form("#details-form") |> render_submit()
+    saved = Events.find(event.slug)
+    assert saved.split_method == :no_payment
+    refute saved.price_cents
+    refute saved.pix_key
+    refute has_element?(view, "[phx-value-status='payments_only']")
+  end
+
   describe "form layout" do
     setup %{conn: conn} do
       event = create_event(%{"title" => "Original"})

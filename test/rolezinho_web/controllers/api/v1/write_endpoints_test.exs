@@ -50,6 +50,22 @@ defmodule RolezinhoWeb.Api.V1.WriteEndpointsTest do
   end
 
   describe "POST /events" do
+    test "creates an attendance-only event without payment details", %{conn: conn} do
+      raw = key_with(register(), ["events:write"])
+
+      conn =
+        conn
+        |> with_auth(raw)
+        |> post(~p"/api/v1/events", %{
+          "title" => "Passeio",
+          "slug" => "walk-#{System.unique_integer([:positive])}",
+          "split_method" => "no_payment"
+        })
+
+      assert %{"split_method" => "no_payment", "pix_key" => nil, "price_cents" => nil} =
+               json_response(conn, 201)
+    end
+
     test "creates an event owned by the caller", %{conn: conn} do
       user = register()
       raw = key_with(user, ["events:write"])
@@ -95,6 +111,36 @@ defmodule RolezinhoWeb.Api.V1.WriteEndpointsTest do
   end
 
   describe "PATCH /events/:slug" do
+    test "requires an explicit switch to clear paid event settings", %{conn: conn} do
+      user = register()
+
+      event =
+        seed_event(user, %{
+          "price" => "15",
+          "pix_key" => "ana@example.org",
+          "pix_key_type" => "email"
+        })
+
+      raw = key_with(user, ["events:write"])
+      path = ~p"/api/v1/events/#{event.slug}"
+      updated = conn |> with_auth(raw) |> patch(path, %{"title" => "Passeio"})
+
+      assert %{"price_cents" => 1500, "pix_key" => "ana@example.org"} =
+               json_response(updated, 200)
+
+      invalid =
+        conn
+        |> with_auth(raw)
+        |> patch(path, %{"split_method" => "no_payment", "status" => "payments_only"})
+
+      assert invalid.status == 422
+      assert Events.find(event.slug).price_cents == 1500
+      free = conn |> with_auth(raw) |> patch(path, %{"split_method" => "no_payment"})
+
+      assert %{"split_method" => "no_payment", "price_cents" => nil, "pix_key" => nil} =
+               json_response(free, 200)
+    end
+
     test "owner can update title, status, hidden, capacity in one call", %{conn: conn} do
       user = register()
       event = seed_event(user)
@@ -214,6 +260,23 @@ defmodule RolezinhoWeb.Api.V1.WriteEndpointsTest do
   end
 
   describe "PATCH /events/:slug/participants/:index" do
+    test "an attendance-only row can be renamed without marking it paid", %{conn: conn} do
+      user = register()
+      event = seed_event(user, %{"split_method" => "no_payment"})
+      {:ok, event, _} = Events.add_party(event, "Original", 1, participant_id: "tok")
+      raw = key_with(user, ["participants:write"])
+
+      conn =
+        conn
+        |> with_auth(raw)
+        |> patch(~p"/api/v1/events/#{event.slug}/participants/1", %{
+          "name" => "Renamed",
+          "paid" => true
+        })
+
+      assert [%{"name" => "Renamed", "paid" => false} | _] = json_response(conn, 200)["main"]
+    end
+
     test "owner can rename and mark paid", %{conn: conn} do
       user = register()
       event = seed_event(user)

@@ -302,13 +302,14 @@ defmodule RolezinhoWeb.EventEditLive do
 
   def handle_event("set_status", %{"status" => status}, socket) do
     require_can_edit!(socket)
-    status_atom = String.to_existing_atom(status)
-    {:ok, event} = Events.set_status(socket.assigns.event, status_atom)
 
-    {:noreply,
-     socket
-     |> put_flash(:info, "Status atualizado.")
-     |> assign_event(event)}
+    with status_atom when not is_nil(status_atom) <-
+           Enum.find(Event.statuses(socket.assigns.event), &(to_string(&1) == status)),
+         {:ok, event} <- Events.set_status(socket.assigns.event, status_atom) do
+      {:noreply, socket |> put_flash(:info, "Status atualizado.") |> assign_event(event)}
+    else
+      _ -> {:noreply, put_flash(socket, :error, "Status indisponível para este rolê.")}
+    end
   end
 
   # Visibility toggle, orthogonal to status. Matches the inline
@@ -545,6 +546,7 @@ defmodule RolezinhoWeb.EventEditLive do
             used to be guessed as CPF).
           -->
           <.input
+            :if={@details_form[:split_method].value != "no_payment"}
             field={@details_form[:pix_key_type]}
             type="select"
             label="Tipo da chave"
@@ -556,6 +558,7 @@ defmodule RolezinhoWeb.EventEditLive do
             }
           />
           <.input
+            :if={@details_form[:split_method].value != "no_payment"}
             field={@details_form[:pix_key]}
             label="Chave Pix"
             placeholder="telefone, CPF, e-mail ou aleatória"
@@ -715,7 +718,7 @@ defmodule RolezinhoWeb.EventEditLive do
              one is selected. -->
         <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Status do rolê">
           <button
-            :for={status <- [:active, :maybe, :payments_only, :done]}
+            :for={status <- Event.statuses(@event)}
             type="button"
             role="radio"
             aria-checked={to_string(@event.status == status)}
@@ -736,7 +739,7 @@ defmodule RolezinhoWeb.EventEditLive do
              line, so scanning down the terms is enough. -->
         <dl class="mt-3 space-y-1.5 text-[11px] leading-relaxed text-muted">
           <div
-            :for={status <- [:active, :maybe, :payments_only, :done]}
+            :for={status <- Event.statuses(@event)}
             class="flex gap-1.5"
           >
             <dt class="shrink-0 font-bold">{status_label(status)}:</dt>
@@ -995,6 +998,8 @@ defmodule RolezinhoWeb.EventEditLive do
   # message says what to do rather than dumping the raw error map. Any
   # unknown field falls back to a generic prompt — the inline errors
   # under the fields still tell the full story.
+  defp flash_for_field_errors(%{split_method: [msg | _]}), do: msg
+
   defp flash_for_field_errors(%{pix_key_type: _}),
     do: "Escolha o tipo da chave Pix pra continuar."
 

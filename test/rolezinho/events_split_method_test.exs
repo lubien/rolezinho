@@ -20,6 +20,83 @@ defmodule Rolezinho.EventsSplitMethodTest do
     event
   end
 
+  describe "attendance only" do
+    test "ignores stale payment fields and never counts anyone as owing" do
+      event =
+        create(%{
+          "split_method" => "no_payment",
+          "price" => "15",
+          "total" => "300",
+          "pix_key" => "invalid"
+        })
+
+      assert {:ok, event, _} = Events.add_party(event, "Ana", 1, participant_id: "tok")
+      assert event.split_method == :no_payment
+      assert is_nil(event.price_cents)
+      assert is_nil(event.total_cents)
+      assert is_nil(event.pix_key)
+      assert is_nil(event.pix_key_type)
+
+      assert %{debtors: [], total_count: 0, missing_cents: 0, expected_cents: 0} =
+               Event.Cash.summary(event)
+
+      refute Event.Cash.outstanding?(event)
+      refute Event.Cash.reminder_text(event)
+      refute Event.Cash.amount_line_text(event)
+      assert Event.to_text(event) =~ "Ana"
+      refute Event.to_text(event) =~ "R$"
+      refute Event.Policy.can_toggle_paid?(event, hd(event.main_list), admin?: true)
+      assert {:error, %{split_method: _}} = Events.toggle_paid_main(event, 1)
+      assert {:error, %{split_method: _}} = Events.set_contribution(event, 1, %{"amount" => "10"})
+      assert {:error, %{split_method: _}} = Events.set_status(event, :payments_only)
+
+      assert {:ok, updated} =
+               Events.apply_chat_update(event, %{main: %{1 => %{"name" => "Ana", "paid" => true}}})
+
+      refute hd(updated.main_list).paid
+    end
+
+    test "keeps legacy unpriced events payable and protects payments made during editing" do
+      event = create(%{})
+      {:ok, event, _} = Events.add_party(event, "Ana", 1, participant_id: "tok")
+      assert event.split_method == :per_person
+      assert {:ok, paid} = Events.toggle_paid_main(event, 1)
+
+      assert {:error, %{split_method: _}} =
+               Events.update_payment(event, %{"split_method" => "no_payment"})
+
+      assert hd(Events.find(paid.slug).main_list).paid
+    end
+
+    test "a stale payment screen cannot restore a disabled payment method" do
+      event = create(%{"price" => "15"})
+      {:ok, event, _} = Events.add_party(event, "Ana", 1, participant_id: "tok")
+      assert {:ok, free} = Events.update_payment(event, %{"split_method" => "no_payment"})
+      assert {:error, _} = Events.toggle_paid_main(event, 1)
+      assert Events.find(event.slug).split_method == :no_payment
+
+      assert {:ok, paid} =
+               Events.update_payment(free, %{"split_method" => "per_person", "price" => "25"})
+
+      assert paid.price_cents == 2500
+      assert Event.Cash.outstanding?(paid)
+    end
+
+    test "preserves settlement history" do
+      event = create(%{"split_method" => "settle_up"})
+      {:ok, event, _} = Events.add_party(event, "Ana", 1, participant_id: "tok")
+      {:ok, event} = Events.set_contribution(event, 1, %{"amount" => "10"})
+
+      assert {:error, %{split_method: _}} =
+               Events.update_full_details(event, %{
+                 "title" => "Rolê",
+                 "split_method" => "no_payment"
+               })
+
+      assert hd(Events.find(event.slug).main_list).contributed_cents == 1000
+    end
+  end
+
   describe "create/2" do
     test "defaults to :per_person" do
       assert create(%{"price" => "15"}).split_method == :per_person

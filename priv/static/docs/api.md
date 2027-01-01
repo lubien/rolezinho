@@ -169,6 +169,10 @@ Body:
 }
 ```
 
+Set `split_method` to `no_payment` for an attendance-only event. The server ignores
+price and Pix fields in this mode. Event responses include `split_method`.
+Omitting it on creation defaults to `per_person`.
+
 The resulting event is created by the caller (`created_by_user_id`).
 Returns `201` + the full event payload.
 
@@ -184,6 +188,9 @@ Partial update. Any subset of these fields may appear:
 - `main_capacity` — positive integer (grows freely; shrinking clamps
   at the number of filled slots)
 - `date`, `time`
+- `split_method` — `no_payment` clears the amount and organizer Pix key. Change
+  the status away from `payments_only` first. Events with recorded payments,
+  contributions or attendee payout keys cannot switch to `no_payment`.
 - `pix_key`, `pix_key_type`, `price_cents`
 - `password`
 - `slug` — renames the slug (irreversible from the API's standpoint
@@ -245,6 +252,8 @@ Body (all fields optional):
   "list": "main"
 }
 ```
+
+For attendance-only events, `paid` is ignored. Names and answers remain editable.
 
 Indices are 1-based. `list` picks which list the index refers to
 (defaults to `"main"`). Returns the full participant tree.

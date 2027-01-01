@@ -588,6 +588,7 @@ defmodule RolezinhoWeb.UpdateFromChatLive do
               fields={@non_locked_fields}
               new_field_keys={@new_field_keys}
               field_labels={@field_labels}
+              show_payment={@event.split_method != :no_payment}
               scope="main"
             />
           </div>
@@ -617,6 +618,7 @@ defmodule RolezinhoWeb.UpdateFromChatLive do
               fields={@non_locked_fields}
               new_field_keys={@new_field_keys}
               field_labels={@field_labels}
+              show_payment={@event.split_method != :no_payment}
               scope="wait"
             />
           </div>
@@ -744,6 +746,7 @@ defmodule RolezinhoWeb.UpdateFromChatLive do
   attr :fields, :list, required: true
   attr :new_field_keys, :list, required: true
   attr :field_labels, :map, default: %{}
+  attr :show_payment, :boolean, required: true
   attr :scope, :string, required: true
 
   defp depois_column(assigns) do
@@ -768,7 +771,10 @@ defmodule RolezinhoWeb.UpdateFromChatLive do
             class="flex-1 rounded-row border border-ink/12 bg-base-100 px-2.5 py-1.5 text-[13px] font-semibold text-ink outline-none placeholder:font-normal placeholder:italic placeholder:text-ink/35 focus:border-accent focus:ring-2 focus:ring-accent/20"
           />
 
-          <label class="ml-auto inline-flex items-center gap-1.5 rounded-full bg-ink/[0.04] px-2 py-0.5 text-[11px] font-bold text-muted">
+          <label
+            :if={@show_payment}
+            class="ml-auto inline-flex items-center gap-1.5 rounded-full bg-ink/[0.04] px-2 py-0.5 text-[11px] font-bold text-muted"
+          >
             <input
               type="checkbox"
               name={"#{@scope}[#{row.index + 1}][paid]"}

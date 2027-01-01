@@ -328,15 +328,11 @@ defmodule Rolezinho.Events do
     {wait_size, errors} =
       validate_size(errors, wait_size_raw, :wait_size, 0, 100, "número inteiro entre 0 e 100")
 
-    raw_pix_key = trimmed(params, "pix_key")
-    raw_pix_type = parse_pix_type(params["pix_key_type"])
-
-    {pix_key, pix_key_type, errors} =
-      validate_pix_pair(errors, raw_pix_key, raw_pix_type)
+    {payment, errors} = payment_attrs(params, %Event{}, errors)
 
     if errors == %{} do
       {:ok,
-       %{
+       Map.merge(payment, %{
          title: title,
          slug: slug,
          description: description,
@@ -348,13 +344,8 @@ defmodule Rolezinho.Events do
          local: trimmed(params, "local"),
          starts_at: parse_datetime(params["starts_at"]) || combine_date_time(params),
          ends_at: parse_datetime(params["ends_at"]),
-         split_method: parse_split_method(params["split_method"]),
-         price_cents: parse_price(params["price"]),
-         total_cents: parse_price(params["total"]),
-         auto_promote: params["auto_promote"] in [true, "true"],
-         pix_key: pix_key,
-         pix_key_type: pix_key_type
-       }}
+         auto_promote: params["auto_promote"] in [true, "true"]
+       })}
     else
       {:error, errors}
     end
@@ -373,6 +364,35 @@ defmodule Rolezinho.Events do
   end
 
   defp parse_pix_type(_), do: nil
+
+  defp payment_attrs(params, event, errors) do
+    method = parse_split_method(Map.get(params, "split_method", event.split_method))
+
+    if method == :no_payment do
+      {%{
+         split_method: method,
+         price_cents: nil,
+         total_cents: nil,
+         pix_key: nil,
+         pix_key_type: nil
+       }, errors}
+    else
+      {key, type, errors} =
+        validate_pix_pair(
+          errors,
+          trimmed(params, "pix_key"),
+          parse_pix_type(params["pix_key_type"])
+        )
+
+      {%{
+         split_method: method,
+         price_cents: parse_price(params["price"]),
+         total_cents: parse_price(Map.get(params, "total", event.total_cents)),
+         pix_key: key,
+         pix_key_type: type
+       }, errors}
+    end
+  end
 
   # Validates (pix_key, pix_key_type) as a pair:
   #
@@ -468,9 +488,10 @@ defmodule Rolezinho.Events do
   # Known strings to known atoms; anything else falls back to the default
   # rather than building an atom from user input.
   defp parse_split_method(method)
-       when method in [:total_split, :per_person, :per_seat, :settle_up],
+       when method in [:total_split, :per_person, :per_seat, :settle_up, :no_payment],
        do: method
 
+  defp parse_split_method("no_payment"), do: :no_payment
   defp parse_split_method("total_split"), do: :total_split
   defp parse_split_method("per_seat"), do: :per_seat
   defp parse_split_method("settle_up"), do: :settle_up
@@ -597,7 +618,7 @@ defmodule Rolezinho.Events do
 
     original
     |> Event.changeset(Event.attrs_from_struct(event))
-    |> Repo.update()
+    |> update_in_current_mode()
     |> case do
       {:ok, saved} ->
         broadcast(original, saved)
@@ -607,6 +628,13 @@ defmodule Rolezinho.Events do
       {:error, changeset} ->
         {:error, changeset_errors(changeset)}
     end
+  end
+
+  # A stale list or status write must never undo a payment-mode change.
+  defp update_in_current_mode(changeset) do
+    changeset
+    |> Ecto.Changeset.optimistic_lock(:split_method, &Function.identity/1)
+    |> Repo.update(stale_error_field: :split_method)
   end
 
   # ---------- Raw editor ----------
@@ -635,7 +663,7 @@ defmodule Rolezinho.Events do
 
     event
     |> Event.changeset(attrs)
-    |> Repo.update()
+    |> update_in_current_mode()
     |> case do
       {:ok, saved} ->
         broadcast(event, saved)
@@ -682,8 +710,8 @@ defmodule Rolezinho.Events do
       {:ok, event}
     else
       event
-      |> Ecto.Changeset.change(status: new_status)
-      |> Repo.update()
+      |> Event.changeset(%{status: new_status})
+      |> update_in_current_mode()
       |> case do
         {:ok, updated} ->
           broadcast(event, updated)
@@ -916,41 +944,22 @@ defmodule Rolezinho.Events do
     meta = Meta.from_params(params)
     new_header = Meta.build_header(meta, description)
 
-    raw_pix_key = trimmed(params, "pix_key")
-    raw_pix_type = parse_pix_type(params["pix_key_type"])
-
-    {pix_key, pix_key_type, errors} =
-      validate_pix_pair(%{}, raw_pix_key, raw_pix_type)
+    {payment, errors} = payment_attrs(params, event, %{})
 
     if errors == %{} do
-      attrs = %{
-        title: title,
-        header: new_header,
-        # Structured columns — same data as the meta lines, in a shape the
-        # role card and calendar exports can read without parsing.
-        local: trimmed(params, "local"),
-        starts_at: combine_date_time(params),
-        category: trimmed(params, "category"),
-        password: params |> Map.get("password", "") |> to_string(),
-        split_method: parse_split_method(Map.get(params, "split_method", event.split_method)),
-        price_cents: parse_price(params["price"]),
-        total_cents: parse_price(Map.get(params, "total", event.total_cents)),
-        pix_key: pix_key,
-        pix_key_type: pix_key_type
-      }
+      attrs =
+        Map.merge(payment, %{
+          title: title,
+          header: new_header,
+          # Structured columns — same data as the meta lines, in a shape the
+          # role card and calendar exports can read without parsing.
+          local: trimmed(params, "local"),
+          starts_at: combine_date_time(params),
+          category: trimmed(params, "category"),
+          password: params |> Map.get("password", "") |> to_string()
+        })
 
-      event
-      |> Event.changeset(attrs)
-      |> Repo.update()
-      |> case do
-        {:ok, saved} ->
-          broadcast(event, saved)
-          broadcast_home()
-          {:ok, saved}
-
-        {:error, changeset} ->
-          {:error, changeset_errors(changeset)}
-      end
+      persist_details(event, attrs)
     else
       {:error, errors}
     end
@@ -1012,8 +1021,8 @@ defmodule Rolezinho.Events do
 
   Accepts a params map with string keys `"price"` and `"pix_key"`, matching
   what the create form (`EventNewLive`) accepts. Blank values clear the fields,
-  which is how the organizer removes a Pix key or turns a paid event into a
-  free one.
+  which removes the corresponding amount or Pix key. Only an explicit
+  `"split_method" => "no_payment"` disables payment tracking.
 
     * `"price"` — free-form (`"15"`, `"R$ 15"`, `"15,50"`). Nil/blank/invalid
       clears `price_cents`.
@@ -1022,35 +1031,42 @@ defmodule Rolezinho.Events do
   """
   @spec update_payment(Event.t(), map()) :: {:ok, Event.t()} | {:error, map()}
   def update_payment(%Event{} = event, params) when is_map(params) do
-    raw_pix_key = trimmed(params, "pix_key")
-    raw_pix_type = parse_pix_type(params["pix_key_type"])
-
-    {pix_key, pix_key_type, errors} =
-      validate_pix_pair(%{}, raw_pix_key, raw_pix_type)
+    {payment, errors} = payment_attrs(params, event, %{})
 
     if errors == %{} do
-      attrs = %{
-        split_method: parse_split_method(Map.get(params, "split_method", event.split_method)),
-        price_cents: parse_price(params["price"]),
-        total_cents: parse_price(Map.get(params, "total", event.total_cents)),
-        pix_key: pix_key,
-        pix_key_type: pix_key_type
-      }
-
-      event
-      |> Event.changeset(attrs)
-      |> Repo.update()
-      |> case do
-        {:ok, saved} ->
-          broadcast(event, saved)
-          broadcast_home()
-          {:ok, saved}
-
-        {:error, changeset} ->
-          {:error, changeset_errors(changeset)}
-      end
+      persist_details(event, payment)
     else
       {:error, errors}
+    end
+  end
+
+  # A payment can land while the editor is open. Check the current lists
+  # under the row lock before allowing a switch to attendance only.
+  defp persist_details(event, attrs) do
+    Repo.transact(fn ->
+      current = Repo.one!(from e in Event, where: e.id == ^event.id, lock: "FOR UPDATE")
+
+      if current.split_method == event.split_method do
+        with {:ok, saved} <- current |> Event.changeset(attrs) |> Repo.update() do
+          {:ok, {current, saved}}
+        end
+      else
+        {:error,
+         Ecto.Changeset.add_error(
+           Ecto.Changeset.change(current),
+           :split_method,
+           "O método mudou. Recarregue a página."
+         )}
+      end
+    end)
+    |> case do
+      {:ok, {current, saved}} ->
+        broadcast(current, saved)
+        broadcast_home()
+        {:ok, saved}
+
+      {:error, changeset} ->
+        {:error, changeset_errors(changeset)}
     end
   end
 
@@ -1557,6 +1573,9 @@ defmodule Rolezinho.Events do
   # The per-row merge. Trusts sanitize_chat_row_values/2 to have
   # already filtered `"values"` to known field ids.
   defp merge_proposal(%Event.Attendee{} = attendee, proposal, %Event{} = event) do
+    proposal =
+      if event.split_method == :no_payment, do: Map.delete(proposal, "paid"), else: proposal
+
     proposed_name =
       case Map.get(proposal, "name") do
         nil -> nil

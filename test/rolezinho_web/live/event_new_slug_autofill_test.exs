@@ -206,6 +206,11 @@ defmodule RolezinhoWeb.EventNewSlugAutofillTest do
     end
 
     test "starts closed, with only the add button", %{view: view} do
+      assert has_element?(
+               view,
+               "#new-event-no-payment input[name='event[split_method]'][value='no_payment']"
+             )
+
       assert has_element?(view, "#new-event-add-payment")
       refute has_element?(view, "#new-event-payment")
       refute has_element?(view, ~s(input[name="event[pix_key]"]))
@@ -218,6 +223,14 @@ defmodule RolezinhoWeb.EventNewSlugAutofillTest do
       assert has_element?(view, ~s(#new-event-payment select[name="event[pix_key_type]"]))
       assert has_element?(view, ~s(#new-event-payment input[name="event[pix_key]"]))
       refute has_element?(view, "#new-event-add-payment")
+    end
+
+    test "selecting attendance only hides the price and Pix fields", %{view: view} do
+      view |> element("#new-event-add-payment") |> render_click()
+      view |> form("#new-event-form", event: %{split_method: "no_payment"}) |> render_change()
+      refute has_element?(view, "#new-event-payment input[name='event[price]']")
+      refute has_element?(view, "#new-event-payment input[name='event[pix_key]']")
+      refute has_element?(view, "#new-event-payment select[name='event[pix_key_type]']")
     end
 
     test "closing the card resets its fields and keeps the rest", %{view: view} do

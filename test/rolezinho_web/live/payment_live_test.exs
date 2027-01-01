@@ -32,6 +32,42 @@ defmodule RolezinhoWeb.PaymentLiveTest do
   end
 
   describe "arriving here" do
+    test "attendance only skips payment, even with a Pix key in the description", %{conn: conn} do
+      event =
+        paid_event(%{"split_method" => "no_payment", "description" => "Pix: ana@example.com"})
+
+      conn = join(conn, event.slug)
+      assert redirected_to(conn) == "/r/#{event.slug}"
+      {:ok, view, _} = live(conn, ~p"/r/#{event.slug}")
+      refute has_element?(view, "#copy-pix-#{event.slug}")
+      refute has_element?(view, "[phx-click='toggle_paid_main']")
+      refute has_element?(view, "[aria-label='Not paid yet']")
+      assert {:error, {:live_redirect, %{to: path}}} = live(conn, ~p"/r/#{event.slug}/pagamento")
+      assert path == "/r/#{event.slug}"
+    end
+
+    test "an open payment screen returns to the list when payments are disabled", %{conn: conn} do
+      event = paid_event()
+      {:ok, view, _} = live(conn, ~p"/r/#{event.slug}/pagamento")
+      assert {:ok, _} = Events.update_payment(event, %{"split_method" => "no_payment"})
+      assert_redirect(view, ~p"/r/#{event.slug}")
+    end
+
+    test "text and calendar keep event details without charges", %{conn: conn} do
+      event =
+        paid_event(%{"split_method" => "no_payment", "date" => "2027-07-15", "local" => "Praia"})
+
+      text = conn |> get("/r/#{event.slug}.txt") |> response(200)
+      calendar = conn |> get("/r/#{event.slug}/calendar.ics") |> response(200)
+      assert calendar =~ "LOCATION:Praia"
+
+      for body <- [text, calendar] do
+        assert body =~ "Vôlei"
+        refute body =~ "R$"
+        refute body =~ "91984933238"
+      end
+    end
+
     test "joining a paid event routes to payment", %{conn: conn} do
       event = paid_event()
 

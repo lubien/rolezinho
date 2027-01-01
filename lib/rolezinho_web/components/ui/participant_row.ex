@@ -34,6 +34,7 @@ defmodule RolezinhoWeb.Components.UI.ParticipantRow do
   attr :number, :integer, required: true
   attr :name, :string, default: nil, doc: "nil or blank renders the empty state"
   attr :paid, :boolean, default: false
+  attr :show_payment, :boolean, default: true
   attr :highlighted, :boolean, default: false, doc: "marks the row as the visitor's own entry"
   attr :divider, :boolean, default: true
 
@@ -90,7 +91,7 @@ defmodule RolezinhoWeb.Components.UI.ParticipantRow do
       </button>
 
       <.check
-        :if={not @empty?}
+        :if={@show_payment and not @empty?}
         paid={@paid}
         highlighted={@highlighted}
         click={@paid_click}

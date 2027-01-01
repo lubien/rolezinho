@@ -174,6 +174,7 @@ defmodule RolezinhoWeb.Api.V1.EventController do
     |> Map.put("main_size", to_s(Map.get(params, "main_size", "10")))
     |> Map.put("wait_size", to_s(Map.get(params, "wait_size", "0")))
     |> maybe_put_string("password", params)
+    |> maybe_put_string("split_method", params)
     |> maybe_put_string("pix_key", params)
     |> maybe_put_string("pix_key_type", params)
     |> maybe_put_string("price_cents", params)
@@ -205,6 +206,7 @@ defmodule RolezinhoWeb.Api.V1.EventController do
   # before mutating rows); each step short-circuits on error.
   defp apply_event_updates(event, params) do
     steps = [
+      &validate_payment_patch/2,
       &maybe_update_details/2,
       &maybe_update_meta/2,
       &maybe_update_payment/2,
@@ -223,12 +225,27 @@ defmodule RolezinhoWeb.Api.V1.EventController do
     end)
   end
 
+  defp validate_payment_patch(event, params) do
+    method = Map.get(params, "split_method", Atom.to_string(event.split_method))
+
+    cond do
+      method not in Enum.map(Event.split_methods(), &Atom.to_string/1) ->
+        {:error, :invalid_split_method}
+
+      method == "no_payment" and params["status"] == "payments_only" ->
+        {:error, :invalid_status}
+
+      true ->
+        {:ok, event}
+    end
+  end
+
   defp maybe_update_details(event, params) do
     if has_any?(params, ["title", "description", "local", "category"]) do
       # `update_full_details/2` covers title/description/local/date/
       # time/category/price/pix in one shot. Only the ones present in
       # params are touched; the context handles merging.
-      merged = Map.merge(details_defaults(event), string_subset(params))
+      merged = Map.merge(details_defaults(event), payment_params(event, params))
       Events.update_full_details(event, merged)
     else
       {:ok, event}
@@ -244,11 +261,23 @@ defmodule RolezinhoWeb.Api.V1.EventController do
   end
 
   defp maybe_update_payment(event, params) do
-    if has_any?(params, ["pix_key", "pix_key_type", "price_cents"]) do
-      Events.update_payment(event, string_subset(params))
+    method_changed? =
+      Map.has_key?(params, "split_method") and
+        params["split_method"] != Atom.to_string(event.split_method)
+
+    if method_changed? or has_any?(params, ["pix_key", "pix_key_type", "price_cents"]) do
+      Events.update_payment(event, payment_params(event, params))
     else
       {:ok, event}
     end
+  end
+
+  defp payment_params(event, params) do
+    params
+    |> string_subset()
+    |> Map.put_new("price", event.price_cents)
+    |> Map.put_new("pix_key", event.pix_key)
+    |> Map.put_new("pix_key_type", event.pix_key_type && Atom.to_string(event.pix_key_type))
   end
 
   defp maybe_update_password(event, params) do

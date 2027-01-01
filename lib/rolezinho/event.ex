@@ -33,7 +33,7 @@ defmodule Rolezinho.Event do
   # Statuses that appear on the public home page (still subject to the
   # `hidden` flag applied at the query layer in `Rolezinho.Events`).
   @open_statuses [:active, :maybe, :payments_only]
-  @split_methods [:total_split, :per_person, :per_seat, :settle_up]
+  @split_methods [:total_split, :per_person, :per_seat, :settle_up, :no_payment]
 
   # Statuses reachable by direct slug for anonymous visitors. Hidden events
   # remain reachable by slug — that's the whole point of being unlisted-
@@ -110,7 +110,7 @@ defmodule Rolezinho.Event do
   end
 
   @type status :: :active | :maybe | :payments_only | :done
-  @type split_method :: :total_split | :per_person | :per_seat | :settle_up
+  @type split_method :: :total_split | :per_person | :per_seat | :settle_up | :no_payment
 
   @type t :: %__MODULE__{
           id: integer() | nil,
@@ -188,8 +188,40 @@ defmodule Rolezinho.Event do
     |> validate_length(:pix_key, max: 100)
     |> validate_number(:price_cents, greater_than_or_equal_to: 0)
     |> validate_number(:total_cents, greater_than_or_equal_to: 0)
+    |> validate_payment_mode()
     |> validate_ends_after_starts()
     |> unique_constraint(:slug, message: "já está em uso")
+  end
+
+  defp validate_payment_mode(changeset) do
+    if get_field(changeset, :split_method) == :no_payment do
+      rows = get_field(changeset, :main_list) ++ get_field(changeset, :wait_list)
+
+      cond do
+        get_field(changeset, :status) == :payments_only ->
+          add_error(
+            changeset,
+            :split_method,
+            "Mude o status Só pagamentos antes de desativar os pagamentos."
+          )
+
+        Enum.any?(rows, &(&1.paid || (&1.contributed_cents || 0) > 0 || &1.pix_key)) ->
+          add_error(
+            changeset,
+            :split_method,
+            "Há pagamentos registrados. Clone o rolê para começar uma lista sem pagamentos."
+          )
+
+        true ->
+          changeset
+          |> put_change(:price_cents, nil)
+          |> put_change(:total_cents, nil)
+          |> put_change(:pix_key, nil)
+          |> put_change(:pix_key_type, nil)
+      end
+    else
+      changeset
+    end
   end
 
   # `organizer_token` is deliberately absent from the cast above: it is what
@@ -237,6 +269,7 @@ defmodule Rolezinho.Event do
 
   @doc "The label for a `split_method` — what the form and the shared text call it."
   @spec split_method_label(split_method()) :: String.t()
+  def split_method_label(:no_payment), do: "Sem pagamentos"
   def split_method_label(:total_split), do: "Dividir automaticamente total"
   def split_method_label(:per_person), do: "Preço por participante"
   def split_method_label(:per_seat), do: "Preço por participante (inclui vazios)"
@@ -244,6 +277,9 @@ defmodule Rolezinho.Event do
 
   @doc "Valid values for the `status` enum."
   def statuses, do: @statuses
+
+  def statuses(%Event{split_method: :no_payment}), do: @statuses -- [:payments_only]
+  def statuses(%Event{}), do: @statuses
 
   @doc "Statuses visible on the public home page."
   def open_statuses, do: @open_statuses
