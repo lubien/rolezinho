@@ -72,6 +72,8 @@ defmodule Rolezinho.Event.Policy do
   `participant_id` token, or being signed in as the row's `user_id`.
   """
   @spec can_toggle_paid?(Event.t(), Attendee.t(), keyword()) :: boolean()
+  def can_toggle_paid?(%Event{split_method: :no_payment}, _, _), do: false
+
   def can_toggle_paid?(%Event{} = event, %Attendee{} = attendee, opts) do
     case role(event, opts) do
       role when role in [:organizer, :admin] -> true

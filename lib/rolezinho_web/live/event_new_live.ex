@@ -307,6 +307,11 @@ defmodule RolezinhoWeb.EventNewLive do
             </div>
           </.collapsible_card>
 
+          <div :if={not @payment_open?} id="new-event-no-payment" class="mt-3">
+            <input type="hidden" name="event[split_method]" value="no_payment" />
+            <p class="text-sm font-semibold">Sem pagamentos</p>
+            <p class="text-[12px] text-muted">Só lista de presença, sem cobranças.</p>
+          </div>
           <.action_button
             :if={not @payment_open?}
             id="new-event-add-payment"
@@ -353,6 +358,7 @@ defmodule RolezinhoWeb.EventNewLive do
                 field expects.
               -->
               <.input
+                :if={@form[:split_method].value != "no_payment"}
                 field={@form[:pix_key_type]}
                 type="select"
                 label="Tipo da chave"
@@ -372,6 +378,7 @@ defmodule RolezinhoWeb.EventNewLive do
                 mainstream manager to stay out.
               -->
               <.input
+                :if={@form[:split_method].value != "no_payment"}
                 field={@form[:pix_key]}
                 label="Chave Pix"
                 placeholder="telefone, CPF, e-mail ou aleatória"

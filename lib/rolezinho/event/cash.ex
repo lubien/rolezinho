@@ -68,7 +68,7 @@ defmodule Rolezinho.Event.Cash do
   end
 
   def summary(%Event{} = event) do
-    attendees = filled(event.main_list)
+    attendees = if event.split_method == :no_payment, do: [], else: filled(event.main_list)
     price = per_person_cents(event) || 0
 
     {paid, unpaid} = Enum.split_with(attendees, & &1.paid)

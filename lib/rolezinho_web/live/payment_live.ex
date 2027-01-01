@@ -24,11 +24,22 @@ defmodule RolezinhoWeb.PaymentLive do
 
   @impl true
   def mount(%{"slug" => slug}, _session, socket) do
+    if connected?(socket), do: Events.subscribe(slug)
+
     case Events.find(slug, visibility: :public) do
+      %Event{split_method: :no_payment} = event -> {:ok, to_event(socket, event)}
       %Event{} = event -> {:ok, assign_event(socket, event)}
       nil -> {:ok, socket |> put_flash(:error, "Rolezinho não encontrado.") |> to_home()}
     end
   end
+
+  @impl true
+  def handle_info({:updated, %Event{split_method: :no_payment} = event}, socket),
+    do: {:noreply, to_event(socket, event)}
+
+  def handle_info({:moved, event}, socket), do: {:noreply, to_event(socket, event)}
+  def handle_info({:deleted, _}, socket), do: {:noreply, to_home(socket)}
+  def handle_info({:updated, _}, socket), do: {:noreply, socket}
 
   defp assign_event(socket, %Event{} = event) do
     participant_id = Map.get(socket.assigns[:participants] || %{}, event.slug)

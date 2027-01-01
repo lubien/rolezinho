@@ -88,10 +88,12 @@ defmodule RolezinhoWeb.Api.V1.ParticipantController do
       with_owned_event(conn, slug, fn event ->
         case parse_index(index) do
           {:ok, idx} ->
-            event = maybe_set_paid(event, params, idx, parse_list(params))
+            list = parse_list(params)
 
-            case apply_name_values(event, params, idx, parse_list(params)) do
-              {:ok, event} -> json(conn, participant_payload(event))
+            with {:ok, event} <- maybe_set_paid(event, params, idx, list),
+                 {:ok, event} <- apply_name_values(event, params, idx, list) do
+              json(conn, participant_payload(event))
+            else
               {:error, reason} -> send_validation_error(conn, inspect(reason))
             end
 
@@ -210,37 +212,25 @@ defmodule RolezinhoWeb.Api.V1.ParticipantController do
   # Paid is a toggle in the domain, not a set. Flip it only when the
   # caller explicitly sent `paid`, and only if the new value differs
   # from the current.
-  defp maybe_set_paid(event, params, idx, list_kind) do
-    case Map.get(params, "paid") do
-      nil ->
-        event
+  defp maybe_set_paid(%Event{split_method: :no_payment} = event, _, _, _), do: {:ok, event}
 
-      value when is_boolean(value) ->
-        row = row_at(event, idx, list_kind)
+  defp maybe_set_paid(event, %{"paid" => value}, idx, list) when is_boolean(value) do
+    row = row_at(event, idx, list)
 
-        if row && row.paid != value do
-          toggle_paid(event, idx, list_kind)
-        else
-          event
-        end
-
-      _ ->
-        event
+    if row && row.paid != value do
+      case list do
+        :main -> Events.toggle_paid_main(event, idx)
+        :wait -> Events.toggle_paid_wait(event, idx)
+      end
+    else
+      {:ok, event}
     end
   end
 
+  defp maybe_set_paid(event, _, _, _), do: {:ok, event}
+
   defp row_at(%Event{main_list: list}, idx, :main), do: Enum.at(list, idx - 1)
   defp row_at(%Event{wait_list: list}, idx, :wait), do: Enum.at(list, idx - 1)
-
-  defp toggle_paid(event, idx, :main) do
-    {:ok, event} = Events.toggle_paid_main(event, idx)
-    event
-  end
-
-  defp toggle_paid(event, idx, :wait) do
-    {:ok, event} = Events.toggle_paid_wait(event, idx)
-    event
-  end
 
   defp apply_name_values(event, params, idx, list_kind) do
     update_params = Map.take(params, ["name", "values"])

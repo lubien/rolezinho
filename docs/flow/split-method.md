@@ -1,5 +1,5 @@
 ---
-updated_at: 04/11/2026
+updated_at: 01/01/2027
 ---
 
 # Split Method (Método de separação)
@@ -10,9 +10,9 @@ updated_at: 04/11/2026
 
 ## Overview
 
-Every event has a split method that decides how its cost is divided among the people
-on the main list. Three methods start from an amount the organizer types (a total, or
-a price per person); the fourth, "Dividir no final", has no price: each attendee
+The split method determines whether an event tracks payments and how people on the
+main list share costs. “Sem pagamentos” tracks attendance alone. Three methods use
+a total or a price per person. With “Dividir no final”, each attendee
 records what they spent, and the app builds a payment plan that tells who sends how
 much to whom so everyone ends even.
 
@@ -59,8 +59,9 @@ Ownership and the organizer role are the ones described in `SECURITY.md` and
 | Method (`split_method`) | Label | Amount field | What each person owes |
 | --- | --- | --- | --- |
 | `:total_split` | Dividir automaticamente total | Total do rolê (`total_cents`) | total ÷ people on the main list, rounded up to the cent |
-| `:per_person` (default) | Preço por participante | Quanto cada um paga (`price_cents`) | the price |
+| `:per_person` | Preço por participante | Quanto cada um paga (`price_cents`) | the price |
 | `:per_seat` | Preço por participante (inclui vazios) | Quanto cada um paga (`price_cents`) | the price; empty seats count as missing money |
+| `:no_payment` | Sem pagamentos | none | nothing |
 | `:settle_up` | Dividir no final | none | their equal share of what everyone spent, settled through the payment plan |
 
 Only the main list counts. The waiting list never owes anything.
@@ -74,6 +75,7 @@ flowchart TD
     A["/criar or /admin/r/:slug/edit<br/>(EventNewLive / EventEditLive)"] -->|"picks Método de separação<br/>(SplitMethodFields)"| B[(events.split_method,<br/>price_cents, total_cents)]
     A -->|"(i) button"| H["Help sheet<br/>(bottom_sheet)"]
     B --> P["/r/:slug (EventLive, :public)"]
+    P -->|no_payment| L["Attendance list without payment checks"]
     P -->|price methods| V["Valor tile:<br/>Cash.amount_line_text/1"]
     P -->|settle_up| S["SettlementCard:<br/>plan + who paid what"]
     S -->|"set_contribution<br/>(own row or organizer)"| E["Events.set_contribution/3"]
@@ -86,13 +88,18 @@ flowchart TD
 ## Choosing the method
 
 The create form (`/criar`) and the edit form (`/admin/r/:slug/edit`) render
-`SplitMethodFields`: a select with the four labels, an info button that opens a sheet
+`SplitMethodFields`: a select with five labels, an info button that opens a sheet
 explaining each option with one example, and an amount field that follows the
 selection (the form's `phx-change` swaps it). "Dividir no final" shows a short note
 instead of an amount field.
 
 - Unknown method strings fall back to `:per_person`; atoms are never built from params.
-- When an update omits `split_method` or `total`, the stored values are kept.
+- The closed payment card on `/criar` submits `no_payment`. Opening the card selects
+  `per_person`. Choosing “Sem pagamentos” hides amount and Pix fields in both forms.
+- Saving “Sem pagamentos” clears the price, total and organizer Pix fields. A
+  payments-only status, paid check, attendee contribution or payout key blocks
+  this switch so recorded payments survive edits.
+- An update without `split_method` retains the event’s method.
 - `price` is cleared when the submitted form has no price field (switching to a method
   without one).
 
@@ -167,7 +174,11 @@ does not render the card. The gate is on the server, per `SECURITY.md` §3.
 
 ## Business Rules
 
-- Existing events and new events default to `:per_person`.
+- Creation requests that omit the method default to `:per_person`. A blank price
+  alone never disables payment tracking.
+- With `:no_payment`, joining goes straight to the list. The payment page redirects
+  there too. No payment checks, Pix detection, reminders or debts apply. The shared
+  text omits payment lines and the calendar keeps its usual event details.
 - All amounts come from `Rolezinho.Event.Cash`; the page, payment screen, join
   redirect, reminder, and text never read `price_cents` directly.
 - `:total_split` rounds the per-person amount up, so the organizer may collect a few

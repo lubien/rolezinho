@@ -471,6 +471,8 @@ defmodule RolezinhoWeb.EventLive do
   # than only the phone shape the regex could recognize.
   # Same rule as PaymentLive: prefer the explicit type when set. Legacy
   # events (nil type) still work via `Pix.classify/1`.
+  defp pix_for(%Event{split_method: :no_payment}), do: nil
+
   defp pix_for(%Event{pix_key: key, pix_key_type: type} = event)
        when is_binary(key) and key != "" and is_atom(type) and not is_nil(type) do
     case Pix.canonicalize(key, type) do
@@ -541,6 +543,7 @@ defmodule RolezinhoWeb.EventLive do
       number={@index}
       name={display_name(@attendee.name, @unlocked?)}
       paid={@attendee.paid}
+      show_payment={@event.split_method != :no_payment}
       highlighted={@mine?}
       divider={@index < length(@event.main_list)}
       paid_click={
@@ -1526,7 +1529,11 @@ defmodule RolezinhoWeb.EventLive do
             </div>
           </div>
 
-          <.coachmark :if={@mine_index} seen_key="paid-check" class="mb-2">
+          <.coachmark
+            :if={@event.split_method != :no_payment && @mine_index}
+            seen_key="paid-check"
+            class="mb-2"
+          >
             Toque no check quando fizer o Pix. Só você marca o seu.
           </.coachmark>
 
@@ -1548,7 +1555,12 @@ defmodule RolezinhoWeb.EventLive do
                   :if={manages_row?(att, @current_admin?, @organizer?)}
                   value={to_string(i)}
                 >
-                  <:action label="Pago" tone="accent" on_click="toggle_paid_main" />
+                  <:action
+                    :if={@event.split_method != :no_payment}
+                    label="Pago"
+                    tone="accent"
+                    on_click="toggle_paid_main"
+                  />
                   <:action label="Tirar" tone="danger" on_click="ask_remove_main" />
                   <.event_participant_row
                     attendee={att}
@@ -1935,7 +1947,12 @@ defmodule RolezinhoWeb.EventLive do
         :if={@can_add_guests?}
         id="add-guest-sheet"
         title="Adicionar mais pessoas"
-        description="Quem você adicionar fica com você: dá pra marcar o pagamento ou tirar da lista depois."
+        description={
+          if @event.split_method == :no_payment,
+            do: "Você pode tirar da lista quem adicionar.",
+            else:
+              "Quem você adicionar fica com você: dá pra marcar o pagamento ou tirar da lista depois."
+        }
       >
         <form
           id={"add-guest-form-#{@guest_form_key}"}
