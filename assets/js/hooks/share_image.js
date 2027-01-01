@@ -11,7 +11,7 @@ import { PALETTE, WIDTH, PAD, loadFonts, font, ellipsize, paintBackground } from
 //   data-host  — the app's host, printed in the image
 //
 // It renders a <canvas> child (preview) and listens for clicks on buttons with
-// `data-share-image-action="share" | "download"` anywhere in the document whose
+// `data-share-image-action="caption" | "share" | "download"` anywhere in the document whose
 // `data-target` points at the hook element's id.
 
 // 4:5 (feed post) when the list fits; 9:16 (story) when it doesn't.
@@ -353,12 +353,38 @@ export const ShareImage = {
   },
 
   async act(action) {
-    await this.drawing
-    const file = await toFile(this.canvas, this.filename)
-    if (action === "share" && navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file] }) } catch (_) { }
-    } else {
-      download(file, this.el)
+    const status = document.getElementById(`${this.el.id}-status`)
+    const announce = message => {
+      if (status) status.textContent = message
+    }
+    const caption = action === "caption"
+    const fallback = "Baixe a foto e envie pelo app. Para incluir o link, copie e cole na conversa."
+
+    try {
+      await this.drawing
+      const file = await toFile(this.canvas, this.filename)
+      if (!this.el.isConnected) return
+      const payload = { files: [file] }
+      // A single text field avoids duplicate URLs on targets that merge text and url.
+      if (caption) payload.text = this.el.dataset.link
+
+      if (action === "download") return download(file, this.el)
+      if (!navigator.share || !navigator.canShare?.({ files: payload.files })) {
+        if (!status) return download(file, this.el)
+        return announce(fallback)
+      }
+      if (caption && !navigator.canShare(payload)) {
+        return announce("Este navegador não aceita legenda. Copie o link e envie só a foto.")
+      }
+      await navigator.share(payload)
+      announce(caption
+        ? "Se a legenda não aparecer, copie o link e cole na conversa."
+        : "Para enviar o link também, copie e cole na conversa.")
+    } catch (error) {
+      if (error?.name === "AbortError") return announce("Compartilhamento cancelado.")
+      announce(action === "download"
+        ? "Não deu pra baixar a foto. Tente de novo."
+        : "Não deu pra compartilhar. " + fallback)
     }
   },
 }
